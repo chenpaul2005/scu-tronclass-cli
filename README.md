@@ -1,159 +1,162 @@
 # scu-tronclass-cli
 
-An unofficial command-line client for [TronClass at Soochow University
-(東吳大學)](https://tronclass.scu.edu.tw). See what is due, read announcements,
-download course files and hand in homework from the terminal, or let your AI
-agent do it, without opening a browser.
+讓你的 AI Agent 直接幫你看東吳大學 [TronClass](https://tronclass.scu.edu.tw)：查作業、看公告、下載教材、交作業，不用再開瀏覽器一頁一頁點。
 
-```sh
-tronclass todos                      # what is due, soonest first
-tronclass announcements              # what your professors posted
-tronclass homework 123456            # one homework: rules, files, your submissions
-tronclass submit 123456 --file hw.pdf    # preview a submission (nothing is sent)
-```
+裝好之後，用平常說話的方式問就可以了：
+
+> 「我這週還有哪些作業沒交？」
+>
+> 「老師最近公告了什麼？」
+>
+> 「幫我下載作業三的附件，並整理作業要求。」
+>
+> 「幫我把 report.pdf 交到作業三。」
 
 > [!IMPORTANT]
-> This is a student project. It is not made, endorsed or supported by Soochow
-> University or TronClass. It uses the undocumented API behind the TronClass
-> website, so it can break without notice. For anything that matters, such as a
-> homework deadline, check the result on the website.
+> 這是學生自製的非官方工具，與東吳大學及 TronClass 官方無關。網站改版時工具可能會突然失效，交作業等重要的事，請務必再到 TronClass 網站確認一次。
 
-## Requirements
+## 可以做什麼
 
-- **macOS.** Sign-in data is stored in the macOS Keychain, so Windows and Linux
-  are not supported.
-- A Soochow University TronClass account.
-- [uv](https://docs.astral.sh/uv/getting-started/installation/) (for example
-  `brew install uv`), which also gets Python 3.12 or newer if you don't have it.
+- 列出待辦作業與截止時間，並標示交了沒
+- 查看課程公告與全校公告
+- 查看作業說明、老師的附件、繳交紀錄、成績與評語
+- 下載老師提供的檔案
+- 上傳檔案到「個人資源」
+- 繳交作業：會先讓你確認作業和檔案，你同意後才會送出
+- 儲存多個帳號並快速切換
 
-## Install
+## 不能做什麼
+
+- **不支援 Windows 和 Linux**，目前只能在 Mac 上使用
+- 不能作答測驗或考試、不能點名簽到、不能在討論區發文
+- 不能繳交小組作業或已截止的作業，也不能撤回已繳交的作業
+- 不會自動監控或推播通知，你問的時候才會去查
+- 不支援其他學校的 TronClass
+
+## 如何使用
+
+你需要一台 Mac、東吳大學的 TronClass 帳號，以及一個**能在你的電腦上執行指令的 AI Agent**，例如 Claude Code 或 Codex。只能在網頁上聊天的 AI 沒辦法安裝。
+
+**把下面這段話貼給你的 AI Agent，剩下的交給它：**
+
+```text
+請閱讀 https://github.com/chenpaul2005/scu-tronclass-cli 的 README，
+依照「For AI agents」的步驟幫我安裝並設定好。
+需要我自己操作的地方，請一步一步告訴我怎麼做。
+```
+
+唯一需要你親自做的是**登入**：Agent 會請你打開「終端機」，自己輸入學號和密碼。輸入密碼時畫面不會顯示任何文字，這是正常的，輸入完按 Enter 即可。
+
+之後想更新或移除，也直接請 Agent 處理就好。
+
+## 帳號與隱私
+
+- **不要把密碼告訴 AI Agent，也不要貼在對話裡。** 密碼只在終端機輸入，而且只會傳送到學校的 TronClass 登入頁面。
+- 你可以選擇只保留登入狀態（過期後要重新輸入密碼），或把學號和密碼存進 Mac 的「鑰匙圈」，方便之後自動登入。
+- 如果選擇儲存密碼，在你的 Mac 帳號下執行的其他程式也有可能讀取到它，請只在自己信任的電腦上使用。
+- Agent 讀到的公告、作業內容和成績，會傳送給你使用的 AI 服務。
+
+## 其他學校
+
+本專案只維護東吳大學的版本，不會支援其他學校。歡迎 fork 後改成你們學校的版本，並換一個名稱以免混淆。可以從這些地方改起：
+
+- `scu_tronclass_cli/client.py`：網址 `BASE_URL` 與登入流程 `login()`
+- `scu_tronclass_cli/download.py`、`upload.py`：檔案伺服器 `MEDIA_HOSTS`、`UPLOAD_HOSTS`
+
+## 授權
+
+[MIT](LICENSE)
+
+---
+
+## For AI agents
+
+You are probably here because a student asked you to set this tool up. Follow
+these steps in order. Explain things to the user in Traditional Chinese (Taiwan)
+unless they use another language, and assume they have never used a terminal.
+
+**Never ask for, type or read the user's password, and never run `tronclass login`
+or `tronclass accounts add` yourself.** The user does that in step 4.
+
+### 1. Check the Mac
+
+- `uname -s` must print `Darwin`. On anything else, stop and tell the user that
+  only macOS is supported.
+- `xcode-select -p` must succeed, because installing needs `git`. If it fails, run
+  `xcode-select --install`, ask the user to finish the dialog, and wait for it.
+
+### 2. Install the command
+
+It needs [uv](https://docs.astral.sh/uv/getting-started/installation/), which also
+provides Python 3.12+ if it is missing. If `uv` is not installed, tell the user
+what it is and get their OK, then run `brew install uv` or, without Homebrew,
+`curl -LsSf https://astral.sh/uv/install.sh | sh`.
 
 ```sh
 uv tool install git+https://github.com/chenpaul2005/scu-tronclass-cli
+uv tool update-shell
+tronclass --version
 ```
 
-The command is called `tronclass`. If your terminal can't find it, run
-`uv tool update-shell` and open a new terminal window.
+If `uv` or `tronclass` is not found right after installing, your shell still has
+the old `PATH`; both are normally in `~/.local/bin`.
 
-| To | Run |
-|---|---|
-| Update | `uv tool upgrade scu-tronclass-cli` |
-| Uninstall | `tronclass logout` (and `tronclass accounts remove LABEL` for each saved account), then `uv tool uninstall scu-tronclass-cli` |
+### 3. Install the skill
 
-## Sign in
-
-Choose one:
-
-- **`tronclass login`** keeps only the session. When it expires, you type your
-  password again.
-- **`tronclass accounts add LABEL`** also saves your student number and password
-  in the Keychain, so `tronclass switch LABEL` can sign in again for you. Use this
-  if you have more than one account. `LABEL` is any short name, such as `main`.
-
-Then check it with `tronclass doctor`.
-
-### Where your password goes
-
-- You type it at a hidden prompt. It is sent over HTTPS to
-  `tronclass.scu.edu.tw`, the same login page the website uses, and nowhere else.
-- `login` never stores it. `accounts add` stores it in your macOS login Keychain.
-- The CLI never prints it. However, other programs running under your macOS user
-  can ask the Keychain for these items, so use `accounts add` only on a Mac you
-  trust.
-
-## Commands
-
-| Command | What it does |
-|---|---|
-| `todos [--not-submitted]` | Open homework and surveys, soonest deadline first, and whether each homework is already submitted |
-| `courses [--semester CODE \| --all]` | This semester's courses |
-| `announcements [--course ID] [--school] [--limit N] [--full]` | Course announcements, newest first; `--school` adds school-wide ones |
-| `homework ID` | One homework: dates, rules, description, teacher's files, your submissions and score |
-| `download UPLOAD_ID [--to DIR] [--name NAME] [--force]` | Save an attachment. Never overwrites a file without `--force` |
-| `resources [--page N] [--limit N]` | Your Resources (個人資源) files, newest first |
-| `upload FILE [--apply]` | Add a file to Resources. Does not submit homework |
-| `submit ID (--file PATH \| --upload UPLOAD_ID)… [--apply]` | Submit homework with local files, files already in Resources, or both |
-| `login`, `logout`, `doctor` | Sign in, forget the session, check who is signed in |
-| `accounts [list]`, `accounts add LABEL`, `accounts remove LABEL` | Manage saved accounts |
-| `switch LABEL` | Change the active account |
-
-- Numbers in `[brackets]` in the output are the ids other commands take.
-- `tronclass --account LABEL COMMAND` runs one command as another saved account.
-- Most commands accept `--json`. Run `tronclass COMMAND --help` for all options.
-- Times are shown in Taiwan time; `--json` uses UTC.
-- Exit codes: `0` ok, `1` error, `2` not signed in.
-
-### Handing in homework
-
-`upload` and `submit` are the only commands that change anything on TronClass.
-Both show a preview and send nothing until you add `--apply`:
+[`skills/scu-tronclass-cli/SKILL.md`](skills/scu-tronclass-cli/SKILL.md) tells you
+which command answers which question, how to read the output, and the rules for
+submitting homework. Save it in the folder you load personal skills from:
+`~/.claude/skills` for Claude Code, `~/.agents/skills` for Codex.
 
 ```sh
-tronclass submit 123456 --file hw.pdf            # check the homework, due date and files
-tronclass submit 123456 --file hw.pdf --apply    # really submit
-```
-
-The CLI submits once, never retries, and then re-reads your submission list to
-confirm. If it says the homework "may or may not have been submitted", check
-with `tronclass homework ID` before trying again.
-
-Group homework and unusual submission types are refused; use the website for
-those. Two paths have automated tests but have not been tried on the live site:
-`submit --file … --apply` in one step, and submitting when you already have a
-saved draft. Check the website after using them.
-
-## Using it with an AI agent
-
-This repository includes a [skill](skills/scu-tronclass-cli/SKILL.md) that teaches
-agents such as Claude Code and Codex which command answers which question, and
-the safety rules: never touch your password, and never submit without your
-approval. Install the CLI and sign in first, then add the skill.
-
-With [Node.js](https://nodejs.org) installed:
-
-```sh
-npx skills add chenpaul2005/scu-tronclass-cli -g
-```
-
-Or without Node.js, for Claude Code:
-
-```sh
-mkdir -p ~/.claude/skills/scu-tronclass-cli
+SKILLS_DIR=~/.claude/skills    # change this for other agents
+mkdir -p "$SKILLS_DIR/scu-tronclass-cli"
 curl -fsSL https://raw.githubusercontent.com/chenpaul2005/scu-tronclass-cli/main/skills/scu-tronclass-cli/SKILL.md \
-  -o ~/.claude/skills/scu-tronclass-cli/SKILL.md
+  -o "$SKILLS_DIR/scu-tronclass-cli/SKILL.md"
 ```
 
-For Codex, use `~/.agents/skills` instead of `~/.claude/skills`. For other agents,
-put the file wherever they load skills from, or paste it into their instructions.
+If you do not support skills, add its contents to your persistent instructions.
+Then **read the file now and follow it**; it may not load by itself until the next
+session.
 
-Then ask, for example, "What homework do I still have to hand in this week?"
+### 4. Have the user sign in
 
-## Other schools
+Explain the two choices and let the user pick:
 
-This project supports Soochow University only, and I don't plan to maintain it
-for other schools. You are welcome to fork it and make a version for yours.
-Good places to start:
+| Command | What is kept in the macOS Keychain |
+|---|---|
+| `tronclass login` | Only the session. They type the password again when it expires |
+| `tronclass accounts add main` | The session, student number and password, so `tronclass switch main` can sign in again without them |
 
-- `scu_tronclass_cli/client.py`: `BASE_URL` and `login()`. SCU uses a CAS login
-  form; your school may use something else.
-- `scu_tronclass_cli/download.py` and `upload.py`: `MEDIA_HOSTS` and
-  `UPLOAD_HOSTS`, the servers files are allowed to come from and go to.
+Ask them to open a **new** window in the Terminal app (終端機), run the command they
+picked, and enter their student number and password there. Tell them the password
+stays invisible while they type. Then wait for them to say it worked.
 
-Please rename your fork so students can tell the two apart.
-
-## Development
-
-The CLI uses only the Python standard library. The tests use made-up data and
-never contact TronClass.
+### 5. Check that it works
 
 ```sh
-git clone https://github.com/chenpaul2005/scu-tronclass-cli
-cd scu-tronclass-cli
-python3 -m scu_tronclass_cli --help       # Python 3.12 or newer
-python3 -m unittest discover -s tests
-uvx ruff check . && uvx ruff format --check .
+tronclass doctor --json
+tronclass todos --json
 ```
 
-## License
+`doctor` should return `"ok": true` with the user's name. Finish by telling the
+user what is due, and give them two or three examples of what they can ask you.
 
-[MIT](LICENSE)
+### Update and uninstall
+
+- **Update:** `uv tool upgrade scu-tronclass-cli`, then repeat step 3 to refresh the
+  skill.
+- **Uninstall:** with the user's OK, run `tronclass accounts remove LABEL` for each
+  account in `tronclass accounts --json`, then `tronclass logout`,
+  `uv tool uninstall scu-tronclass-cli`, and delete the skill folder.
+
+### Good to know
+
+- Only `upload --apply` and `submit --apply` change anything on TronClass. Without
+  `--apply` they show a preview and send nothing.
+- Two paths have automated tests but have not been tried on the live site:
+  `submit --file … --apply` in one step, and submitting over a saved draft. After
+  using either, ask the user to check the website.
+- To work on the code: Python 3.12+, standard library only at runtime. Run
+  `python3 -m unittest discover -s tests`, `uvx ruff check .` and
+  `uvx ruff format --check .`. Tests never contact TronClass.
