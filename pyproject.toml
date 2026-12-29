@@ -1,0 +1,41 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "scu-tronclass-cli"
+dynamic = ["version"]
+description = "Unofficial command-line client for TronClass at Soochow University (東吳大學)"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "chenpaul2005" }]
+classifiers = [
+  "Environment :: Console",
+  "Operating System :: MacOS",
+  "Programming Language :: Python :: 3",
+]
+dependencies = []
+
+[project.scripts]
+tronclass = "scu_tronclass_cli.cli:main"
+
+[project.urls]
+Repository = "https://github.com/chenpaul2005/scu-tronclass-cli"
+
+[tool.hatch.version]
+path = "scu_tronclass_cli/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["scu_tronclass_cli"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/scu_tronclass_cli", "/tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]

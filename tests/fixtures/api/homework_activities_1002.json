@@ -1,0 +1,25 @@
+{
+  "homework_activities": [
+    {
+      "id": 3001,
+      "title": "Homework 99",
+      "type": "homework",
+      "start_time": "2026-09-13T16:00:00Z",
+      "end_time": "2026-12-09T15:59:00Z",
+      "deadline": "2026-12-09T15:59:00Z",
+      "is_closed": false,
+      "submitted": false,
+      "submitted_status": "",
+      "score": null,
+      "score_published": false,
+      "user_submit_count": 0,
+      "published": true
+    }
+  ],
+  "page": 1,
+  "page_size": 100,
+  "pages": 1,
+  "total": 1,
+  "start": 1,
+  "end": 1
+}

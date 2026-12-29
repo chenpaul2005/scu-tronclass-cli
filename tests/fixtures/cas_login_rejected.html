@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<!-- Redacted copy of https://tronclass.scu.edu.tw/cas/login (2026-11-26); tokens replaced. -->
+<html lang="en">
+<head><meta charset="UTF-8" /><title>東吳大學 - Soochow University</title></head>
+<body id="cas">
+<div class="box" id="login">
+  <form id="fm1" action="/cas/login;jsessionid=REDACTED?ui_locales=zh-TW&amp;service=https%3A//tronclass.scu.edu.tw/login&amp;locale=zh_TW&amp;ts=1" method="post">
+    <section class="row">
+      <label for="username">帳　號:<span id="username-warning" style="display:none;">請輸入用戶名</span></label>
+      <input id="username" name="username" class="required" type="text" value="" size="25" autocomplete="off"/>
+    </section>
+    <section class="row">
+      <label for="password">密　碼:<span id="password-warning" style="display:none;">請輸入密碼</span></label>
+      <input id="password" name="password" class="required" type="password" value="" size="25" autocomplete="off"/>
+    </section>
+    <!--<section class="row"><input id="captcha" name="captcha" type="text" value=""/></section>-->
+    <div id="msg" class="errors"><span>帳號或密碼錯誤</span></div>
+    <section class="row btn-row">
+      <input type="hidden" name="lt" value="LT-0000001-REDACTED-cas.scu.edu.tw" />
+      <input type="hidden" name="execution" value="e2s1" />
+      <input type="hidden" name="_eventId" value="submit" />
+      <input class="btn-submit" name="submit" value="登錄" type="submit" />
+    </section>
+  </form>
+</div>
+</body>
+</html>

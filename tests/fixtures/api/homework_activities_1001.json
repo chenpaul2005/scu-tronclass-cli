@@ -1,0 +1,55 @@
+{
+  "homework_activities": [
+    {
+      "id": 2003,
+      "title": "作業三",
+      "type": "homework",
+      "start_time": "2026-09-13T16:00:00Z",
+      "end_time": "2026-12-31T15:59:00Z",
+      "deadline": "2026-12-31T15:59:00Z",
+      "is_closed": false,
+      "submitted": false,
+      "submitted_status": "",
+      "score": null,
+      "score_published": false,
+      "user_submit_count": 0,
+      "published": true
+    },
+    {
+      "id": 2002,
+      "title": "作業二",
+      "type": "homework",
+      "start_time": "2026-09-13T16:00:00Z",
+      "end_time": "2026-12-31T15:59:00Z",
+      "deadline": "2026-12-31T15:59:00Z",
+      "is_closed": false,
+      "submitted": false,
+      "submitted_status": "",
+      "score": null,
+      "score_published": false,
+      "user_submit_count": 0,
+      "published": true
+    },
+    {
+      "id": 2001,
+      "title": "作業一",
+      "type": "homework",
+      "start_time": "2026-09-13T16:00:00Z",
+      "end_time": "2026-12-31T15:59:00Z",
+      "deadline": "2026-12-31T15:59:00Z",
+      "is_closed": false,
+      "submitted": true,
+      "submitted_status": "",
+      "score": null,
+      "score_published": false,
+      "user_submit_count": 1,
+      "published": true
+    }
+  ],
+  "page": 1,
+  "page_size": 100,
+  "pages": 1,
+  "total": 3,
+  "start": 1,
+  "end": 3
+}

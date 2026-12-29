@@ -1,0 +1,23 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+.ruff_cache/
+build/
+dist/
+.DS_Store
+._*
+
+# Never commit sessions, cookies or captured responses with personal data
+*.cookies
+*.session
+cookies.txt
+.env
+captures/
+
+# Maintainer's private notes and agent instructions
+/memory-bank/
+/docs/api.md
+/AGENTS.md
+/CLAUDE.md
+/.claude/

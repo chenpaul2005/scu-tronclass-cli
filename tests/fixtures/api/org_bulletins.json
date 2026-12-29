@@ -1,0 +1,24 @@
+{
+  "bulletins": [
+    {
+      "id": 146,
+      "title": "【系統公告】系統更新",
+      "content": "<p><strong>【系統公告】</strong>18:00 後更新</p>",
+      "created_at": "2026-11-18T06:00:00Z",
+      "updated_at": null,
+      "created_by": {
+        "id": 9,
+        "name": "管理員"
+      },
+      "is_pinned": false,
+      "show_on_popup": false,
+      "uploads": []
+    }
+  ],
+  "page": 1,
+  "page_size": 10,
+  "pages": 4,
+  "total": 36,
+  "start": 1,
+  "end": 10
+}

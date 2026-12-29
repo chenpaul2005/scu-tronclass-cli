@@ -1,0 +1,31 @@
+{
+  "list": [
+    {
+      "id": 7001,
+      "activity_id": 2001,
+      "submitted_at": "2026-10-08T06:00:00Z",
+      "created_at": "2026-10-08T06:00:00Z",
+      "is_draft": false,
+      "is_latest_version": true,
+      "can_retract": true,
+      "comment": "",
+      "score": null,
+      "final_score": null,
+      "instructor_comment": null,
+      "marked_submitted": true,
+      "created_by": {
+        "id": 42,
+        "name": "測試學生"
+      },
+      "uploads": [
+        {
+          "id": 60,
+          "name": "my_report.pdf",
+          "size": 5872025,
+          "type": "document",
+          "status": "ready"
+        }
+      ]
+    }
+  ]
+}

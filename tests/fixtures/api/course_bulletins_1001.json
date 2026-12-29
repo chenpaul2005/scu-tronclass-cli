@@ -1,0 +1,22 @@
+{
+  "bulletins": [
+    {
+      "id": 401,
+      "title": "期中考時間",
+      "content": "<p>期中考訂於11/16(一)。</p><p>11/19 停課一次</p>",
+      "created_at": "2026-10-19T02:00:00Z",
+      "updated_at": null,
+      "created_by": {
+        "id": 1,
+        "name": "王老師"
+      },
+      "start_time": null,
+      "end_time": null,
+      "targets_name": [
+        "所有人"
+      ],
+      "uploads": [],
+      "deleted": 0
+    }
+  ]
+}

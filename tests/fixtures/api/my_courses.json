@@ -1,0 +1,98 @@
+{
+  "courses": [
+    {
+      "id": 1001,
+      "name": "示範課程導論",
+      "course_code": "1151AAA00001",
+      "credit": "3.0",
+      "semester": {
+        "id": 56,
+        "code": "115-1",
+        "name": null,
+        "real_name": null,
+        "sort": 1
+      },
+      "academic_year": {
+        "id": 23,
+        "code": "115",
+        "name": "115",
+        "sort": 7
+      },
+      "start_date": "2026-09-14",
+      "end_date": "2027-01-17",
+      "instructors": [
+        {
+          "id": 1,
+          "name": "王老師"
+        }
+      ],
+      "compulsory": false,
+      "is_mute": false
+    },
+    {
+      "id": 1002,
+      "name": "範例課程導論",
+      "course_code": "1151AAA00002",
+      "credit": "3.0",
+      "semester": {
+        "id": 56,
+        "code": "115-1",
+        "name": null,
+        "real_name": null,
+        "sort": 1
+      },
+      "academic_year": {
+        "id": 23,
+        "code": "115",
+        "name": "115",
+        "sort": 7
+      },
+      "start_date": "2026-09-14",
+      "end_date": "2027-01-17",
+      "instructors": [
+        {
+          "id": 2,
+          "name": "李老師"
+        },
+        {
+          "id": 3,
+          "name": "陳助教"
+        }
+      ]
+    },
+    {
+      "id": 900,
+      "name": "舊課程導論",
+      "course_code": "1142AAA00003",
+      "credit": "3.0",
+      "semester": {
+        "id": 55,
+        "code": "114-2",
+        "name": null,
+        "real_name": null,
+        "sort": 2
+      },
+      "academic_year": {
+        "id": 22,
+        "code": "114"
+      },
+      "start_date": "2026-02-16",
+      "end_date": "2026-06-21",
+      "instructors": []
+    },
+    {
+      "id": 800,
+      "name": "系學會選舉",
+      "course_code": "",
+      "credit": null,
+      "semester": {
+        "id": 1,
+        "code": null
+      },
+      "academic_year": null,
+      "start_date": null,
+      "end_date": null,
+      "instructors": []
+    }
+  ]
+}

@@ -1,0 +1,59 @@
+{
+  "todo_list": [
+    {
+      "type": "urp_pending_survey",
+      "id": 0,
+      "course_id": 0,
+      "course_name": "",
+      "end_time": null,
+      "is_student": true,
+      "survey_url": "https://api.sys.scu.edu.tw/Academic/?mode=que",
+      "title": "您有2份未完成的教學評價"
+    },
+    {
+      "type": "homework",
+      "id": 2002,
+      "title": "作業二",
+      "course_id": 1001,
+      "course_name": "示範課程導論",
+      "course_code": "1151AAA00001",
+      "start_time": "2026-09-13T16:00:00Z",
+      "end_time": "2026-12-31T15:59:00Z",
+      "is_locked": false,
+      "is_student": true,
+      "not_scored_num": 0,
+      "prerequisites": [],
+      "submit_rate": 0
+    },
+    {
+      "type": "homework",
+      "id": 2001,
+      "title": "作業一",
+      "course_id": 1001,
+      "course_name": "示範課程導論",
+      "course_code": "1151AAA00001",
+      "start_time": "2026-09-13T16:00:00Z",
+      "end_time": "2026-12-31T15:59:00Z",
+      "is_locked": false,
+      "is_student": true,
+      "not_scored_num": 0,
+      "prerequisites": [],
+      "submit_rate": 0
+    },
+    {
+      "type": "homework",
+      "id": 3001,
+      "title": "Homework 99",
+      "course_id": 1002,
+      "course_name": "範例課程導論",
+      "course_code": "1151AAA00002",
+      "start_time": null,
+      "end_time": "2026-12-09T15:59:00Z",
+      "is_locked": false,
+      "is_student": true,
+      "not_scored_num": 0,
+      "prerequisites": [],
+      "submit_rate": 0
+    }
+  ]
+}

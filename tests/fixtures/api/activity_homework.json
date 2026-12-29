@@ -1,0 +1,34 @@
+{
+  "id": 2001,
+  "type": "homework",
+  "title": "作業一",
+  "course_id": 1001,
+  "start_time": "2026-09-13T16:00:00Z",
+  "end_time": "2026-12-31T15:59:00Z",
+  "is_closed": false,
+  "is_in_progress": true,
+  "is_resubmit_open": true,
+  "is_started": true,
+  "completion_criterion": "繳交作業",
+  "completion_criterion_key": "submitted",
+  "score_published": false,
+  "can_show_score": true,
+  "late_submission_count": 0,
+  "uploads": [
+    {
+      "id": 50,
+      "name": "說明.pdf",
+      "size": 2048,
+      "type": "document",
+      "allow_download": true
+    }
+  ],
+  "data": {
+    "allow_retract": true,
+    "homework_type": "file_upload",
+    "submit_times": null,
+    "score_rule": "highest",
+    "mode": "normal",
+    "description": "<div>請完成以下事項：</div><ol><li>整理資料&nbsp;</li><li>比較<b>分群</b>結果</li></ol><p>繳交 PDF。</p>"
+  }
+}
