@@ -10,6 +10,7 @@ overwritten unless asked and a failed download leaves nothing half-written.
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 import urllib.error
 import urllib.parse
@@ -33,6 +34,7 @@ from scu_tronclass_cli.client import (
 
 MEDIA_HOSTS = {"tcmedia.scu.edu.tw"}
 CHUNK = 64 * 1024
+_RESERVED = re.compile(r"(con|prn|aux|nul|com\d|lpt\d)(\..*)?", re.IGNORECASE)  # Windows devices
 
 
 @dataclass
@@ -45,8 +47,9 @@ class Saved:
 def safe_name(name: str | None, upload_id: int) -> str:
     """A plain file name: no folders, no hidden or empty names, no control characters."""
     base = PurePosixPath((name or "").replace("\\", "/")).name
-    base = "".join(ch for ch in base if ch.isprintable()).strip()
-    if not base or base.startswith("."):
+    base = "".join(ch for ch in base if ch.isprintable())
+    base = re.sub(r'[<>:"|?*]', "_", base).strip().rstrip(".")  # not allowed on Windows
+    if not base or base.startswith(".") or _RESERVED.fullmatch(base):
         return f"upload-{upload_id}"
     return base
 

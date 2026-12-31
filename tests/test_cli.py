@@ -5,7 +5,7 @@ import json
 import unittest
 from unittest import mock
 
-from fakes import FakeHttp, FakeKeychain, fixture_json, resp
+from fakes import FakeHttp, fixture_json, resp, temp_home
 from test_api import todo_routes
 
 from scu_tronclass_cli import __version__, fmt
@@ -21,7 +21,7 @@ def run(argv: list[str], routes: list | None = None) -> tuple[int, str, str, Fak
     out, err = io.StringIO(), io.StringIO()
     with (
         mock.patch("scu_tronclass_cli.cli._http", return_value=http),
-        mock.patch("scu_tronclass_cli.session._security", FakeKeychain()),
+        temp_home(),
         mock.patch("scu_tronclass_cli.fmt.now", return_value=NOW),
         contextlib.redirect_stdout(out),
         contextlib.redirect_stderr(err),
@@ -65,15 +65,13 @@ class TodosCommandTest(unittest.TestCase):
         self.assertEqual([t["id"] for t in data["todos"]], [3001, 2002, 0])
 
     def test_not_signed_in(self) -> None:
-        with (
-            mock.patch("scu_tronclass_cli.session.load", return_value=None),
-            mock.patch("scu_tronclass_cli.session._security", FakeKeychain()),
-        ):
-            out, err = io.StringIO(), io.StringIO()
-            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-                code = main(["todos", "--json"])
+        out = io.StringIO()
+        with temp_home(), contextlib.redirect_stdout(out):
+            code = main(["todos", "--json"])
         self.assertEqual(code, 2)
-        self.assertEqual(json.loads(out.getvalue())["error"], "not_signed_in")
+        data = json.loads(out.getvalue())
+        self.assertEqual(data["error"], "account_not_set_up")
+        self.assertIn("tronclass accounts edit", data["message"])
 
     def test_expired_session_human(self) -> None:
         code, _, err, _ = run(["todos"], [("GET", f"{BASE_URL}/api/todos", resp(401, ""))])

@@ -62,15 +62,20 @@
 需要我自己操作的地方，請一步一步告訴我怎麼做。
 ```
 
-唯一需要你親自做的是**登入**：Agent 會請你打開「終端機」，自己輸入學號和密碼。輸入密碼時畫面不會顯示任何文字，這是正常的，輸入完按 Enter 即可。
+唯一需要你親自做的是**填寫學號和密碼**，全程不需要使用終端機：
+
+1. Agent 會幫你打開一個文字檔（`accounts.txt`）
+2. 你在裡面填上學號和密碼，存檔後關閉視窗
+3. 告訴 Agent「我填好了」，它就會幫你登入
 
 之後想更新或移除，也直接請 Agent 處理就好。
 
 ## 帳號與隱私
 
-- **不要把密碼告訴 AI Agent，也不要貼在對話裡。** 密碼只在終端機輸入，而且只會傳送到學校的 TronClass 登入頁面。
-- 你可以選擇只保留登入狀態（過期後要重新輸入密碼），或把學號和密碼存進 Mac 的「鑰匙圈」，方便之後自動登入。
-- 如果選擇儲存密碼，在你的 Mac 帳號下執行的其他程式也有可能讀取到它，請只在自己信任的電腦上使用。
+- **不要把密碼告訴 AI Agent，也不要貼在對話裡。** 只要填在 `accounts.txt` 就好，工具只會把它傳送到學校的 TronClass 登入頁面，也不會顯示出來。
+- `accounts.txt` 放在你電腦的個人資料夾裡的 `TronClass-Login` 資料夾，你隨時可以自己打開修改。登入狀態也存在同一個資料夾。
+- **這個檔案沒有加密。** 本工具要求 AI Agent 不得打開它，部分 Agent 也能設定禁止讀取，但這些都不是百分之百的保證；能使用你電腦帳號的人或程式，都有可能看到內容。請只在自己的電腦上使用，也不要把這個資料夾放到雲端硬碟。
+- 不想把密碼留在電腦上？登入成功後，可以把檔案裡的密碼刪掉再存檔，等登入過期時再填一次。
 - Agent 讀到的公告、作業內容和成績，會傳送給你使用的 AI 服務。
 
 ## 其他學校
@@ -92,8 +97,10 @@ You are probably here because a student asked you to set this tool up. Follow
 these steps in order. Explain things to the user in Traditional Chinese (Taiwan)
 unless they use another language, and assume they have never used a terminal.
 
-**Never ask for, type or read the user's password, and never run `tronclass login`
-or `tronclass accounts add` yourself.** The user does that in step 4.
+**Never ask for, type or read the user's password.** The user writes it into
+`~/TronClass-Login/accounts.txt` in a text editor (step 5), and only the `tronclass`
+command reads that file. Never open, print, search, copy or edit anything in
+`~/TronClass-Login`, with any tool or script, even to check or fix it.
 
 ### 1. Check the Mac
 
@@ -137,20 +144,36 @@ If you do not support skills, add its contents to your persistent instructions.
 Then **read the file now and follow it**; it may not load by itself until the next
 session.
 
-### 4. Have the user sign in
+### 4. Keep yourself out of the login folder
 
-Explain the two choices and let the user pick:
+Ask the user whether you may add this block, explain that it helps keep their
+password away from AI agents, and merge it into the existing settings:
 
-| Command | What is kept in the macOS Keychain |
-|---|---|
-| `tronclass login` | Only the session. They type the password again when it expires |
-| `tronclass accounts add main` | The session, student number and password, so `tronclass switch main` can sign in again without them |
+- **Claude Code:** in `~/.claude/settings.json`, add `"Read(~/TronClass-Login/**)"` to
+  the `permissions.deny` list.
+- **Google Antigravity:** the user adds the full path of the `TronClass-Login` folder
+  under Settings > Permissions > Tool permissions > File access rules > File reads >
+  Deny.
+- **Other agents:** use an equivalent setting if you have one.
 
-Ask them to open a **new** window in the Terminal app (終端機), run the command they
-picked, and enter their student number and password there. Tell them the password
-stays invisible while they type. Then wait for them to say it worked.
+This blocks file tools, not every script you could run, so the rule above still
+applies. If you run commands in a sandbox that cannot read that folder, `tronclass`
+has to run outside the sandbox.
 
-### 5. Check that it works
+### 5. Sign in
+
+1. Run `tronclass accounts edit`. It creates the file and opens it in TextEdit.
+2. Ask the user to fill in 「學號」 and 「密碼」 in that window, save (Command + S),
+   close it, and tell you when they are done. Remind them not to send you the
+   password.
+3. Run `tronclass login --json`.
+
+If it says the account is not filled in, the file was probably not saved: ask the user
+to save it and try again. If the login is rejected, run `tronclass accounts edit` and
+ask the user to correct it. The command does not retry a rejected login until the
+file changes, because repeated attempts could lock the account.
+
+### 6. Check that it works
 
 ```sh
 tronclass doctor --json
@@ -164,9 +187,8 @@ user what is due, and give them two or three examples of what they can ask you.
 
 - **Update:** `uv tool upgrade scu-tronclass-cli`, then repeat step 3 to refresh the
   skill.
-- **Uninstall:** with the user's OK, run `tronclass accounts remove LABEL` for each
-  account in `tronclass accounts --json`, then `tronclass logout`,
-  `uv tool uninstall scu-tronclass-cli`, and delete the skill folder.
+- **Uninstall:** with the user's OK, run `uv tool uninstall scu-tronclass-cli` and
+  delete the skill folder and `~/TronClass-Login`, without looking inside.
 
 ### Good to know
 

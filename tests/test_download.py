@@ -36,6 +36,10 @@ class SafeNameTest(unittest.TestCase):
         self.assertEqual(safe_name("", 1), "upload-1")
         self.assertEqual(safe_name(None, 1), "upload-1")
         self.assertEqual(safe_name("x\ny.txt", 1), "xy.txt")
+        self.assertEqual(safe_name('作業 1: "a"?.pdf', 1), "作業 1_ _a__.pdf")
+        self.assertEqual(safe_name("report.", 1), "report")
+        self.assertEqual(safe_name("CON.txt", 1), "upload-1")
+        self.assertEqual(safe_name("console.txt", 1), "console.txt")
 
 
 class BlobLocationTest(unittest.TestCase):

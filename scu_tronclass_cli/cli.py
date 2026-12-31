@@ -3,16 +3,15 @@
 from __future__ import annotations
 
 import argparse
-import getpass
+import io
 import json
 import sys
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from scu_tronclass_cli import __version__, accounts, api, fmt, session
+from scu_tronclass_cli import __version__, accounts, api, fmt
 from scu_tronclass_cli.client import BASE_URL, Http, NotSignedIn, TronClassError
-from scu_tronclass_cli.client import login as cas_login
 from scu_tronclass_cli.client import profile as fetch_profile
 from scu_tronclass_cli.download import download
 from scu_tronclass_cli.retract import apply_retract, plan_retract
@@ -31,65 +30,33 @@ def _who(p: dict[str, Any]) -> dict[str, Any]:
     return {"id": p.get("id"), "name": p.get("name"), "user_no": p.get("user_no")}
 
 
-def _prompt_login(username: str | None, command: str) -> tuple[str, str] | None:
-    """Student number and password from the person at the terminal; None if not possible."""
-    if not sys.stdin.isatty():
-        print(
-            f"tronclass {command} needs an interactive terminal for the password prompt.",
-            file=sys.stderr,
-        )
-        return None
-    username = username or input("Student number: ").strip()
-    password = getpass.getpass("Password (hidden): ")
-    if not username or not password:
-        print("Student number and password are both required.", file=sys.stderr)
-        return None
-    return username, password
-
-
-def _login_label(args: argparse.Namespace) -> str | None:
-    """`login` may name a new account with --account; otherwise the active one."""
-    if args.account is not None:
-        return session.check_label(args.account)
-    return accounts.resolve(None)
-
-
 def cmd_login(args: argparse.Namespace) -> int:
-    label = _login_label(args)
-    creds = _prompt_login(args.username, "login")
-    if creds is None:
-        return EXIT_ERROR
-    http = Http()
-    p = cas_login(http, *creds)
-    session.save(http.jar, label)
-    if label is not None:
-        accounts.register(label, p)
-    where = f" for account {label}" if label else ""
-    print(
-        f"Signed in as {p.get('name')} ({p.get('user_no')}). Session saved to the Keychain{where}."
-    )
-    return 0
-
-
-def cmd_doctor(args: argparse.Namespace) -> int:
-    label = accounts.resolve(args.account)
-    jar = session.load(label)
-    if jar is None:
-        raise NotSignedIn("no stored session; run `tronclass login`")
-    p = fetch_profile(Http(jar))
+    account = accounts.resolve(args.account)
+    p = accounts.sign_in(account)
     if args.json:
-        _print_json({"ok": True, "site": BASE_URL, "account": label, "user": _who(p)})
-    else:
-        where = f" (account {label})" if label else ""
-        print(f"OK: signed in to {BASE_URL} as {p.get('name')} ({p.get('user_no')}){where}.")
+        _print_json({"ok": True, "account": account.label, "user": _who(p)})
+        return 0
+    print(f"Signed in as {p.get('name')} ({p.get('user_no')}), account {account.label}.")
     return 0
 
 
 def _http(args: argparse.Namespace) -> Http:
-    jar = session.load(accounts.resolve(args.account))
-    if jar is None:
-        raise NotSignedIn("no stored session; run `tronclass login`")
-    return Http(jar)
+    account = accounts.resolve(args.account)
+    http = accounts.load_session(account)
+    if http is None:
+        raise NotSignedIn(f"account {account.label} has no session; run `tronclass login`")
+    return http
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    label = accounts.resolve(args.account).label
+    p = fetch_profile(_http(args))
+    if args.json:
+        _print_json({"ok": True, "site": BASE_URL, "account": label, "user": _who(p)})
+    else:
+        who = f"{p.get('name')} ({p.get('user_no')})"
+        print(f"OK: signed in to {BASE_URL} as {who} (account {label}).")
+    return 0
 
 
 def cmd_accounts_list(args: argparse.Namespace) -> int:
@@ -98,34 +65,33 @@ def cmd_accounts_list(args: argparse.Namespace) -> int:
         _print_json({"ok": True, **data})
         return 0
     if not data["accounts"]:
-        print("No saved accounts. Add one with `tronclass accounts add LABEL`.")
+        print("No accounts yet. Run `tronclass accounts edit` to add one.")
         return 0
-    print("Saved accounts (* = active):")
+    print("Accounts (* = active):")
     label_w = max(fmt.width(a["label"]) for a in data["accounts"])
     for a in data["accounts"]:
         mark = "*" if a["active"] else " "
-        who = f"{a['name'] or '?'} ({a['user_no'] or '?'})"
-        login = "login saved" if a["login_saved"] else "session only"
-        if not a["session_saved"]:
-            login += ", no session"
-        print(f"  {mark} {fmt.pad(a['label'], label_w)}  {fmt.pad(who, 24)}  {login}")
+        who = f"{a['name'] or '?'} ({a['user_no'] or 'not filled in'})"
+        notes = [
+            "password saved" if a["password_saved"] else "no password",
+            "signed in before" if a["session_saved"] else "not signed in",
+        ]
+        print(f"  {mark} {fmt.pad(a['label'], label_w)}  {fmt.pad(who, 24)}  {', '.join(notes)}")
     return 0
 
 
-def cmd_accounts_add(args: argparse.Namespace) -> int:
-    session.check_label(args.label)
-    creds = _prompt_login(args.username, "accounts add")
-    if creds is None:
-        return EXIT_ERROR
-    p, became_active = accounts.add(args.label, *creds)
-    print(
-        f"Saved account {args.label}: {p.get('name')} ({p.get('user_no')}). "
-        "Login and session are in the Keychain."
-    )
-    if became_active:
-        print(f"{args.label} is now the active account.")
+def cmd_accounts_edit(args: argparse.Namespace) -> int:
+    created = accounts.create_file()
+    path = accounts.accounts_path()
+    opened = accounts.open_editor(path)
+    if args.json:
+        _print_json({"ok": True, "path": str(path), "created": created, "opened": opened})
+        return 0
+    if opened:
+        print(f"Opened {path} in the text editor.")
     else:
-        print(f"Switch to it with `tronclass switch {args.label}`.")
+        print(f"Could not open an editor. Open this file yourself: {path}")
+    print("Fill in the student number and password there, save, then run `tronclass login`.")
     return 0
 
 
@@ -134,18 +100,8 @@ def cmd_accounts_use(args: argparse.Namespace) -> int:
     if args.json:
         _print_json({"ok": True, "account": args.label, "signed_in": signed_in, "user": _who(p)})
         return 0
-    how = " (signed in again with the saved login)" if signed_in else ""
+    how = " (signed in again)" if signed_in else ""
     print(f"Now using account {args.label}: {p.get('name')} ({p.get('user_no')}){how}.")
-    return 0
-
-
-def cmd_accounts_remove(args: argparse.Namespace) -> int:
-    removed = accounts.remove(args.label)
-    print(
-        f"Account {args.label} removed: its saved login and session are gone from the Keychain."
-        if removed
-        else f"No saved account {args.label}."
-    )
     return 0
 
 
@@ -554,16 +510,11 @@ def cmd_retract(args: argparse.Namespace) -> int:
 
 
 def cmd_logout(args: argparse.Namespace) -> int:
-    label = accounts.resolve(args.account)
-    removed = session.delete(label)
-    where = f" of account {label}" if label else ""
-    print(
-        f"Stored session{where} removed from the Keychain."
-        if removed
-        else f"No stored session{where}."
-    )
-    if label and session.has_login(label):
-        print(f"The saved login stays; `tronclass accounts remove {label}` forgets it too.")
+    account = accounts.resolve(args.account)
+    if accounts.sign_out(account):
+        print(f"Forgot the session of account {account.label}. {accounts.ACCOUNTS_FILE} stays.")
+    else:
+        print(f"Account {account.label} has no stored session.")
     return 0
 
 
@@ -587,10 +538,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", metavar="COMMAND")
 
-    p = sub.add_parser(
-        "login", help="sign in (password typed at a hidden prompt); keeps only the session"
-    )
-    p.add_argument("--username", help="student number (prompted if omitted)")
+    p = sub.add_parser("login", help="sign in with the student number and password in the file")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
     p.set_defaults(func=cmd_login)
 
     p = sub.add_parser("doctor", help="check the stored session and show who is signed in")
@@ -680,7 +629,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("logout", help="forget the stored session (local only)")
     p.set_defaults(func=cmd_logout)
 
-    p = sub.add_parser("accounts", help="saved accounts: list, add, use, remove")
+    p = sub.add_parser("accounts", help="your accounts: list, edit, use")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.set_defaults(func=cmd_accounts_list)
     acc = p.add_subparsers(dest="accounts_command", metavar="ACTION")
@@ -688,18 +637,14 @@ def build_parser() -> argparse.ArgumentParser:
     a.add_argument("--json", action="store_true", help="machine-readable output")
     a.set_defaults(func=cmd_accounts_list)
     a = acc.add_parser(
-        "add", help="save an account's login (hidden prompt) and session in the Keychain"
+        "edit", help="open the accounts file in a text editor, creating it if needed"
     )
-    a.add_argument("label", help="a short name: letters, digits, '_' or '-'")
-    a.add_argument("--username", help="student number (prompted if omitted)")
-    a.set_defaults(func=cmd_accounts_add)
+    a.add_argument("--json", action="store_true", help="machine-readable output")
+    a.set_defaults(func=cmd_accounts_edit)
     a = acc.add_parser("use", help="make an account active (signs in again if needed)")
     a.add_argument("label", help="the account label")
     a.add_argument("--json", action="store_true", help="machine-readable output")
     a.set_defaults(func=cmd_accounts_use)
-    a = acc.add_parser("remove", help="forget an account's saved login and session")
-    a.add_argument("label", help="the account label")
-    a.set_defaults(func=cmd_accounts_remove)
 
     p = sub.add_parser("switch", help="make a saved account active (same as `accounts use`)")
     p.add_argument("label", help="the account label")
@@ -708,20 +653,15 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _relogin_hint(args: argparse.Namespace) -> str:
-    """When the account has a saved login, `switch` can sign in again without a password prompt."""
-    if getattr(args, "func", None) is cmd_accounts_use:
-        return ""
-    try:
-        label = accounts.resolve(args.account)
-        if label is not None and session.has_login(label):
-            return f" (saved login: `tronclass switch {label}` signs in again)"
-    except TronClassError:
-        pass
-    return ""
+def _utf8_output() -> None:
+    """Chinese text must survive Windows consoles and pipes, which may use another encoding."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    _utf8_output()
     parser = build_parser()
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):
@@ -730,9 +670,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         return args.func(args)
     except NotSignedIn as exc:
-        message = str(exc) + _relogin_hint(args)
+        message, error = str(exc), "not_signed_in"
+        if args.account:
+            login = f"`tronclass --account {args.account} login`"
+            message = message.replace("`tronclass login`", login)
+        if isinstance(exc, accounts.AccountNotSetUp):
+            error = "account_not_set_up"
         if getattr(args, "json", False):
-            _print_json({"ok": False, "error": "not_signed_in", "message": message})
+            _print_json({"ok": False, "error": error, "message": message})
         else:
             print(f"Not signed in: {message}", file=sys.stderr)
         return EXIT_NOT_SIGNED_IN

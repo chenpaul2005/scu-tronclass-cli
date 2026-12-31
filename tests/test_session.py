@@ -1,8 +1,9 @@
-import base64
 import http.cookiejar
-import subprocess
+import json
+import os
 import unittest
-from unittest import mock
+
+from fakes import temp_home
 
 from scu_tronclass_cli import session
 from scu_tronclass_cli.client import TronClassError
@@ -29,16 +30,12 @@ def make_cookie(name: str, value: str, path: str = "/") -> http.cookiejar.Cookie
     )
 
 
-def done(returncode: int = 0, stdout: str = "") -> subprocess.CompletedProcess[str]:
-    return subprocess.CompletedProcess([], returncode, stdout, "")
-
-
 class CookieRoundTripTest(unittest.TestCase):
     def test_round_trip(self) -> None:
         jar = http.cookiejar.CookieJar()
         jar.set_cookie(make_cookie("session", "abc"))
         jar.set_cookie(make_cookie("CASTGC", "TGT-1", path="/cas"))
-        back = session.load_cookies(session.dump_cookies(jar))
+        back = session.load_cookies(json.loads(json.dumps(session.dump_cookies(jar))))
         got = sorted(
             (c.name, c.value, c.path, c.secure, c.has_nonstandard_attr("HttpOnly")) for c in back
         )
@@ -48,42 +45,28 @@ class CookieRoundTripTest(unittest.TestCase):
 
     def test_garbage_is_reported(self) -> None:
         with self.assertRaises(TronClassError):
-            session.load_cookies("not json")
+            session.load_cookies([{"name": "x"}])
 
 
-class KeychainTest(unittest.TestCase):
-    def test_save_sends_secret_on_stdin_not_argv(self) -> None:
-        jar = http.cookiejar.CookieJar()
-        jar.set_cookie(make_cookie("session", "very-secret"))
-        secret = base64.b64encode(session.dump_cookies(jar).encode()).decode()
-        calls: list[tuple[list[str], str | None]] = []
+class StateTest(unittest.TestCase):
+    def test_round_trip_and_private(self) -> None:
+        with temp_home() as home:
+            state = {"active": "main", "accounts": {"main": {"name": "測試"}}}
+            session.save_state(state)
+            self.assertEqual(session.load_state(), state)
+            self.assertEqual([p.name for p in home.iterdir()], ["sessions.json"])
+            if os.name == "posix":
+                self.assertEqual((home / "sessions.json").stat().st_mode & 0o777, 0o600)
+                self.assertEqual(home.stat().st_mode & 0o777, 0o700)
 
-        def fake_run(cmd, input=None, **kw):  # noqa: A002, ANN001
-            calls.append((cmd, input))
-            return done(stdout=secret + "\n") if "find-generic-password" in cmd else done()
-
-        with mock.patch.object(subprocess, "run", fake_run):
-            session.save(jar)
-        add_cmd, add_stdin = calls[0]
-        self.assertEqual(add_cmd, ["/usr/bin/security", "-i"])
-        self.assertIn(secret, add_stdin or "")
-        for cmd, _ in calls:
-            self.assertFalse(any(secret in part or "very-secret" in part for part in cmd))
-
-    def test_save_fails_when_read_back_differs(self) -> None:
-        with (
-            mock.patch.object(subprocess, "run", return_value=done(stdout="other")),
-            self.assertRaises(TronClassError),
-        ):
-            session.save(http.cookiejar.CookieJar())
-
-    def test_load_missing_returns_none(self) -> None:
-        with mock.patch.object(subprocess, "run", return_value=done(44)):
-            self.assertIsNone(session.load())
-
-    def test_delete_missing_returns_false(self) -> None:
-        with mock.patch.object(subprocess, "run", return_value=done(44)):
-            self.assertFalse(session.delete())
+    def test_missing_or_damaged_is_empty(self) -> None:
+        with temp_home() as home:
+            empty = {"active": None, "accounts": {}}
+            self.assertEqual(session.load_state(), empty)
+            home.mkdir()
+            for text in ("{", "[]", '{"accounts": 3}'):
+                (home / "sessions.json").write_text(text)
+                self.assertEqual(session.load_state(), empty)
 
 
 if __name__ == "__main__":

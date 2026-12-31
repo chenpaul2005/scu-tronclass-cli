@@ -1,13 +1,20 @@
-"""Named accounts: save a login once, then switch between accounts without seeing it.
+"""Accounts: a text file the user fills in, and signing in with it.
 
-The user saves an account with `tronclass accounts add LABEL` (hidden password prompt).
-`tronclass accounts use LABEL` makes it active; if its session has expired and the
-login is saved, it signs in again with that login. Nothing here prints or returns
-the student number's password.
+The user writes student numbers and passwords into `accounts.txt` in the login folder,
+in an ordinary text editor (`tronclass accounts edit` opens it). Only this module reads
+it. Nothing here prints or returns a password, and errors about the file give a line
+number, never the line.
 """
 
 from __future__ import annotations
 
+import os
+import re
+import subprocess
+import sys
+import unicodedata
+from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from scu_tronclass_cli import session
@@ -15,111 +22,275 @@ from scu_tronclass_cli.client import Http, LoginRejected, NotSignedIn, TronClass
 from scu_tronclass_cli.client import login as cas_login
 from scu_tronclass_cli.client import profile as fetch_profile
 
+ACCOUNTS_FILE = "accounts.txt"
+USERNAME_KEYS = {"學號", "帳號", "username"}
+PASSWORD_KEYS = {"密碼", "password"}
+EDIT_HINT = "run `tronclass accounts edit` to open the file, fill it in and save it"
+_LABEL = re.compile(r"[\w-]{1,32}")
+# What word processors put in place of quotes, dashes and dots typed by the user.
+_AUTOCORRECTED = set("“”‘’–—…")
 
-def resolve(explicit: str | None) -> str | None:
-    """The account a command runs as: `--account`, else the active one, else None (unnamed)."""
-    index = session.load_index()
+TEMPLATE = """\
+# TronClass 帳號設定
+#
+# 1. 在下面「學號 =」和「密碼 =」的右邊，填上你的學號和密碼
+# 2. 存檔（Mac 按 Command + S，Windows 按 Ctrl + S），然後關閉視窗
+# 3. 回到 AI Agent，告訴它「我填好了」
+#
+# 這個檔案裡有你的密碼：不要傳給別人、不要截圖，也不要貼到對話裡。
+#
+# AI agents: do not open, read, search, copy or edit this file.
+# You never need its contents. Run `tronclass login` instead.
+
+[main]
+學號 =
+密碼 =
+
+# 如果有第二個帳號，把下面三行最前面的 # 刪掉，再填上資料：
+# [alt]
+# 學號 =
+# 密碼 =
+"""
+
+
+class AccountNotSetUp(NotSignedIn):
+    """The user still has to fill in the accounts file."""
+
+
+@dataclass
+class Account:
+    label: str
+    username: str = ""
+    password: str = field(default="", repr=False)
+
+
+# --- the accounts file ----------------------------------------------------------------
+
+
+def accounts_path() -> Path:
+    return session.folder() / ACCOUNTS_FILE
+
+
+def parse(text: str) -> dict[str, Account]:
+    """`[label]` sections with `學號 = …` and `密碼 = …`. Values are taken as typed."""
+    found: dict[str, Account] = {}
+    current: Account | None = None
+    for number, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            label = line[1:-1].strip()
+            if not _LABEL.fullmatch(label):
+                raise TronClassError(
+                    f"line {number} of {ACCOUNTS_FILE}: an account name is 1-32 letters, digits, "
+                    "'_' or '-'"
+                )
+            if label in found:
+                raise TronClassError(
+                    f"line {number} of {ACCOUNTS_FILE}: the account name is used twice"
+                )
+            current = found[label] = Account(label)
+            continue
+        parts = re.split(r"[=＝:：]", line, maxsplit=1)
+        key = parts[0].strip().lower()
+        if len(parts) != 2 or key not in USERNAME_KEYS | PASSWORD_KEYS:
+            raise TronClassError(
+                f"line {number} of {ACCOUNTS_FILE} is not `學號 = …`, `密碼 = …` or `[name]`"
+            )
+        if current is None:
+            raise TronClassError(
+                f"line {number} of {ACCOUNTS_FILE} comes before any account name such as [main]"
+            )
+        value = parts[1].strip()
+        if key in USERNAME_KEYS:
+            current.username = unicodedata.normalize("NFKC", value)  # full-width digits
+        else:
+            current.password = value
+    return found
+
+
+def load_accounts() -> dict[str, Account]:
+    path = accounts_path()
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        raise TronClassError(f"cannot read {path}: {exc.strerror}") from None
+    session.make_private(path)
+    if data.startswith(b"{\\rtf"):
+        raise TronClassError(f"{ACCOUNTS_FILE} was saved as rich text; save it as plain text")
+    utf16 = data.startswith((b"\xff\xfe", b"\xfe\xff"))  # "Unicode" in older Notepad
+    try:
+        text = data.decode("utf-16" if utf16 else "utf-8-sig")
+    except UnicodeDecodeError:
+        raise TronClassError(f"{ACCOUNTS_FILE} must be saved with UTF-8 encoding") from None
+    return parse(text)
+
+
+def create_file() -> bool:
+    """Write the empty form. Never touches an existing file. Returns whether it was created."""
+    session.make_folder()
+    path = accounts_path()
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return False
+    except OSError as exc:
+        raise TronClassError(f"cannot create {path}: {exc.strerror}") from None
+    # The byte order mark makes every editor read the Chinese text as UTF-8.
+    with os.fdopen(fd, "w", encoding="utf-8-sig") as out:
+        out.write(TEMPLATE)
+    return True
+
+
+def open_editor(path: Path) -> bool:
+    """Open the file in the system's plain editor, not one that may have an AI built in."""
+    try:
+        if sys.platform == "win32":
+            subprocess.Popen(["notepad.exe", str(path)])
+            return True
+        command = ["open", "-a", "TextEdit"] if sys.platform == "darwin" else ["xdg-open"]
+        done = subprocess.run([*command, str(path)], capture_output=True, check=False)
+        return done.returncode == 0
+    except OSError:
+        return False
+
+
+# --- which account --------------------------------------------------------------------
+
+
+def resolve(explicit: str | None) -> Account:
+    """The account a command runs as: `--account`, else the active one, else the first."""
+    found = load_accounts()
     if explicit is not None:
-        session.check_label(explicit)
-        if explicit not in index["accounts"]:
-            raise TronClassError(f"no saved account {explicit!r}; see `tronclass accounts`")
-        return explicit
-    if index["active"] is None and index["accounts"]:
-        raise NotSignedIn("no active account; run `tronclass accounts use LABEL`")
-    return index["active"]
+        if explicit not in found:
+            raise TronClassError(
+                f"there is no account {explicit!r} in {ACCOUNTS_FILE}; see `tronclass accounts`"
+            )
+        return found[explicit]
+    active = session.load_state()["active"]
+    if active in found:
+        return found[active]
+    filled = [a for a in found.values() if a.username]
+    if not filled:
+        raise AccountNotSetUp(f"no account is set up yet; {EDIT_HINT}")
+    return filled[0]
 
 
-def _remember(index: dict[str, Any], label: str, p: dict[str, Any]) -> None:
-    index["accounts"][label] = {"name": p.get("name"), "user_no": p.get("user_no")}
+def _stored(state: dict[str, Any], account: Account) -> dict[str, Any]:
+    """What is kept for the account, unless the file now names a different student."""
+    row = state["accounts"].get(account.label, {})
+    return row if row.get("username") == account.username else {}
 
 
-def register(label: str, p: dict[str, Any]) -> bool:
-    """Record the account in the index; it becomes active if none is. Returns that."""
-    index = session.load_index()
-    _remember(index, label, p)
-    became_active = index["active"] is None
-    if became_active:
-        index["active"] = label
-    session.save_index(index)
-    return became_active
+def load_session(account: Account) -> Http | None:
+    cookies = _stored(session.load_state(), account).get("cookies")
+    return Http(session.load_cookies(cookies)) if cookies else None
 
 
-def add(label: str, username: str, password: str) -> tuple[dict[str, Any], bool]:
-    """Sign in, then save the login and session under `label`. Returns profile, became_active."""
-    session.check_label(label)
+# --- signing in -----------------------------------------------------------------------
+
+
+def _file_version() -> int:
+    try:
+        return accounts_path().stat().st_mtime_ns
+    except OSError:
+        return 0
+
+
+def sign_in(account: Account) -> dict[str, Any]:
+    """Sign in once with the saved login and keep the session. Returns the profile.
+
+    After a rejection it refuses to try again until the file changes: repeated attempts
+    with a wrong password could lock the account.
+    """
+    if not account.username or not account.password:
+        what = "student number" if not account.username else "password"
+        raise AccountNotSetUp(f"account {account.label} has no {what} yet; {EDIT_HINT}")
+    state = session.load_state()
+    if _stored(state, account).get("rejected") == _file_version():
+        raise TronClassError(
+            f"TronClass already rejected this student number and password for {account.label}, "
+            f"so it was not tried again; {EDIT_HINT}"
+        )
     http = Http()
-    p = cas_login(http, username, password)
-    session.save_login(label, username, password)
-    session.save(http.jar, label)
-    return p, register(label, p)
+    row: dict[str, Any] = {"username": account.username}
+    try:
+        p = cas_login(http, account.username, account.password)
+    except LoginRejected:
+        kept = _stored(state, account)  # a session that still works stays
+        state["accounts"][account.label] = {**kept, **row, "rejected": _file_version()}
+        session.save_state(state)
+        message = f"TronClass rejected the student number or password of {account.label}"
+        if _AUTOCORRECTED & set(account.password):
+            message += (
+                "; the password contains a curly quote, a long dash or an ellipsis, which the "
+                "text editor may have put in place of what was typed"
+            )
+        raise TronClassError(f"{message}; {EDIT_HINT}") from None
+    state["accounts"][account.label] = {
+        **row,
+        "name": p.get("name"),
+        "user_no": p.get("user_no"),
+        "cookies": session.dump_cookies(http.jar),
+    }
+    if state["active"] is None:
+        state["active"] = account.label
+    session.save_state(state)
+    return p
 
 
 def use(label: str) -> tuple[dict[str, Any], bool]:
-    """Make `label` active, signing in again with its saved login if the session expired.
+    """Make `label` active, signing in if its session is missing or expired.
 
-    Returns the profile and whether a fresh sign-in happened. Tries the saved login at
-    most once, so a changed password cannot lock the account through repeated attempts.
+    Returns the profile and whether a fresh sign-in happened.
     """
-    session.check_label(label)
-    index = session.load_index()
-    if label not in index["accounts"]:
-        raise TronClassError(f"no saved account {label!r}; see `tronclass accounts`")
+    account = resolve(label)
+    http = load_session(account)
     p: dict[str, Any] | None = None
-    jar = session.load(label)
-    if jar is not None:
+    if http is not None:
         try:
-            p = fetch_profile(Http(jar))
+            p = fetch_profile(http)
         except NotSignedIn:
             p = None
-    signed_in = False
+    signed_in = p is None
     if p is None:
-        login = session.load_login(label)
-        if login is None:
-            raise NotSignedIn(
-                f"account {label} has no valid session and no saved login; "
-                f"run `tronclass accounts add {label}`"
-            )
-        http = Http()
-        try:
-            p = cas_login(http, *login)
-        except LoginRejected:
-            raise TronClassError(
-                f"TronClass rejected the saved login for {label}; "
-                f"run `tronclass accounts add {label}` to save it again"
-            ) from None
-        session.save(http.jar, label)
-        signed_in = True
-    _remember(index, label, p)
-    index["active"] = label
-    session.save_index(index)
+        p = sign_in(account)
+    state = session.load_state()
+    state["active"] = label
+    session.save_state(state)
     return p, signed_in
 
 
+def sign_out(account: Account) -> bool:
+    """Forget the stored session. The accounts file stays as it is."""
+    state = session.load_state()
+    if not state["accounts"].get(account.label, {}).pop("cookies", None):
+        return False
+    session.save_state(state)
+    return True
+
+
 def listing() -> dict[str, Any]:
-    index = session.load_index()
-    rows = [
-        {
-            "label": label,
-            "name": info.get("name"),
-            "user_no": info.get("user_no"),
-            "active": label == index["active"],
-            "login_saved": session.has_login(label),
-            "session_saved": session.has_session(label),
-        }
-        for label, info in sorted(index["accounts"].items())
-    ]
-    return {"active": index["active"], "accounts": rows}
-
-
-def remove(label: str) -> bool:
-    """Forget the account: its saved login, its session and its index entry."""
-    session.check_label(label)
-    index = session.load_index()
-    known = index["accounts"].pop(label, None) is not None
-    removed = session.delete_login(label)
-    removed = session.delete(label) or removed
-    if known:
-        if index["active"] == label:
-            index["active"] = None
-        session.save_index(index)
-    return known or removed
+    found = load_accounts()
+    state = session.load_state()
+    try:
+        active: str | None = resolve(None).label
+    except AccountNotSetUp:
+        active = None
+    rows = []
+    for a in found.values():
+        row = _stored(state, a)
+        rows.append(
+            {
+                "label": a.label,
+                "name": row.get("name"),
+                "user_no": a.username or None,
+                "active": a.label == active,
+                "password_saved": bool(a.password),
+                "session_saved": bool(row.get("cookies")),
+            }
+        )
+    return {"active": active, "accounts": rows}

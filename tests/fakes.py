@@ -1,10 +1,15 @@
 """Test doubles: canned responses instead of live TronClass calls."""
 
+import contextlib
 import json
+import os
+import tempfile
 import threading
+from collections.abc import Iterator
 from email.message import Message
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from scu_tronclass_cli.client import Http, Response
 
@@ -51,34 +56,11 @@ class FakeHttp(Http):
         raise AssertionError(f"unexpected {method} {url}")
 
 
-class FakeKeychain:
-    """Stands in for `session._security`: a dict instead of the login Keychain.
-
-    Records every argv, so tests can check no secret was ever on a command line.
-    """
-
-    def __init__(self) -> None:
-        self.items: dict[str, str] = {}
-        self.argv: list[list[str]] = []
-
-    def __call__(self, args: list[str], *, stdin: str | None = None):  # noqa: ANN204
-        import subprocess
-
-        self.argv.append(list(args))
-
-        def done(code: int = 0, out: str = "") -> subprocess.CompletedProcess[str]:
-            return subprocess.CompletedProcess(args, code, out, "")
-
-        if args == ["-i"]:
-            parts = (stdin or "").split()
-            assert parts[0] == "add-generic-password", parts
-            self.items[parts[parts.index("-a") + 1]] = parts[parts.index("-w") + 1]
-            return done()
-        key = args[args.index("-a") + 1]
-        if args[0] == "find-generic-password":
-            if key not in self.items:
-                return done(44)
-            return done(out=self.items[key] + "\n" if "-w" in args else "")
-        if args[0] == "delete-generic-password":
-            return done() if self.items.pop(key, None) is not None else done(44)
-        raise AssertionError(f"unexpected security call {args}")
+@contextlib.contextmanager
+def temp_home() -> Iterator[Path]:
+    """An empty login folder, so tests never touch the real one."""
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        mock.patch.dict(os.environ, {"TRONCLASS_HOME": str(Path(tmp) / "login")}),
+    ):
+        yield Path(tmp) / "login"

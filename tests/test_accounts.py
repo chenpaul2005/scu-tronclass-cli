@@ -1,14 +1,16 @@
 import contextlib
 import io
 import json
+import os
 import unittest
+from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from fakes import FakeKeychain
+from fakes import temp_home
 from test_session import make_cookie
 
-from scu_tronclass_cli import accounts, session
+from scu_tronclass_cli import accounts
 from scu_tronclass_cli.cli import main
 from scu_tronclass_cli.client import Http, LoginRejected, NotSignedIn, TronClassError
 
@@ -43,149 +45,208 @@ class FakeSite:
         raise NotSignedIn("expired")
 
 
+FILE = f"""
+[main]
+學號 = 0811111
+密碼 = {PASSWORD}
+
+[alt]
+username: 0822222
+password: {PASSWORD}-alt
+"""
+
+
+class ParseTest(unittest.TestCase):
+    def test_values_are_taken_as_typed(self) -> None:
+        a = accounts.parse("[主帳號]\n學號＝０８１１１１１\n密碼 = a=b #[x] \"'\\ c  \n")["主帳號"]
+        self.assertEqual((a.username, a.password), ("0811111", "a=b #[x] \"'\\ c"))
+        self.assertNotIn("a=b", repr(a))
+
+    def test_template_is_an_empty_form(self) -> None:
+        found = accounts.parse(accounts.TEMPLATE)
+        self.assertEqual(list(found), ["main"])
+        self.assertEqual((found["main"].username, found["main"].password), ("", ""))
+
+    def test_errors_give_the_line_number_not_the_line(self) -> None:
+        cases = {
+            "line 1": f"密碼 = {PASSWORD}",
+            "line 2": f"[main]\n{PASSWORD}",
+            "line 3": f"[main]\n學號 = 1\n密碼{PASSWORD} = x",
+            "used twice": "[main]\n[main]",
+            "account name": f"[bad {PASSWORD}]",
+        }
+        for expected, text in cases.items():
+            with self.subTest(expected), self.assertRaises(TronClassError) as ctx:
+                accounts.parse(text)
+            self.assertIn(expected, str(ctx.exception))
+            self.assertNotIn(PASSWORD, str(ctx.exception))
+
+
 class AccountsTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.keychain = FakeKeychain()
         self.site = FakeSite()
         stack = contextlib.ExitStack()
-        stack.enter_context(mock.patch.object(session, "_security", self.keychain))
+        self.home = stack.enter_context(temp_home())
         stack.enter_context(mock.patch.object(accounts, "cas_login", self.site.login))
         stack.enter_context(mock.patch.object(accounts, "fetch_profile", self.site.profile))
         stack.enter_context(mock.patch("scu_tronclass_cli.cli.fetch_profile", self.site.profile))
+        self.opened: list[Path] = []
+        stack.enter_context(
+            mock.patch.object(accounts, "open_editor", lambda p: self.opened.append(p) or True)
+        )
         self.addCleanup(stack.close)
 
-    def cli(self, argv: list[str]) -> tuple[int, str, str]:
+    def write(self, text: str = FILE, encoding: str = "utf-8") -> Path:
+        self.home.mkdir(exist_ok=True)
+        path = self.home / "accounts.txt"
+        before = path.stat().st_mtime_ns if path.exists() else 0
+        path.write_bytes(text.encode(encoding))
+        os.utime(path, ns=(before + 10**9, before + 10**9))  # a later save, whatever the clock
+        return path
+
+    def cli(self, *argv: str) -> tuple[int, str, str]:
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = main(argv)
+            code = main(list(argv))
+        for text in (out.getvalue(), err.getvalue()):
+            self.assertNotIn(PASSWORD, text)
         return code, out.getvalue(), err.getvalue()
 
-    def add_two(self) -> None:
-        accounts.add("main", "0811111", PASSWORD)
-        accounts.add("alt", "0822222", PASSWORD + "-alt")
-
-    def test_add_saves_login_and_session_first_becomes_active(self) -> None:
-        p, active = accounts.add("main", "0811111", PASSWORD)
-        self.assertTrue(active)
-        self.assertEqual(p["name"], "Main Student")
-        self.assertEqual(session.load_login("main"), ("0811111", PASSWORD))
-        self.assertIsNotNone(session.load("main"))
-        _, active = accounts.add("alt", "0822222", "x")
-        self.assertFalse(active)
-        self.assertEqual(session.load_index()["active"], "main")
-
-    def test_password_never_on_a_command_line(self) -> None:
-        self.add_two()
-        accounts.use("alt")
-        for argv in self.keychain.argv:
-            self.assertFalse(any(PASSWORD in part for part in argv), argv)
-
-    def test_use_with_valid_session_does_not_sign_in(self) -> None:
-        self.add_two()
-        p, signed_in = accounts.use("alt")
-        self.assertFalse(signed_in)
-        self.assertEqual(p["user_no"], "0822222")
-        self.assertEqual(len(self.site.logins), 2)  # the two `add`s only
-        self.assertEqual(session.load_index()["active"], "alt")
-
-    def test_use_with_expired_session_signs_in_once_with_saved_login(self) -> None:
-        self.add_two()
-        self.site.valid.clear()
-        _, signed_in = accounts.use("alt")
-        self.assertTrue(signed_in)
-        self.assertEqual(self.site.logins[-1], ("0822222", PASSWORD + "-alt"))
-        self.assertEqual(self.site.profile(Http(session.load("alt")))["user_no"], "0822222")
-
-    def test_use_with_rejected_login_tries_once(self) -> None:
-        self.add_two()
-        self.site.valid.clear()
-        self.site.reject = True
-        with self.assertRaises(TronClassError) as ctx:
-            accounts.use("alt")
-        self.assertNotIsInstance(ctx.exception, LoginRejected)
-        self.assertIn("accounts add alt", str(ctx.exception))
-        self.assertEqual(len(self.site.logins), 3)
-        self.assertEqual(session.load_index()["active"], "main")
-
-    def test_use_without_saved_login_needs_the_user(self) -> None:
-        session.save_index({"active": None, "accounts": {"old": {"name": None, "user_no": None}}})
-        with self.assertRaises(NotSignedIn):
-            accounts.use("old")
-
-    def test_unknown_and_invalid_labels(self) -> None:
-        self.add_two()
-        with self.assertRaises(TronClassError):
-            accounts.use("nobody")
-        with self.assertRaises(TronClassError):
-            accounts.resolve("nobody")
-        with self.assertRaises(TronClassError):
-            accounts.add("bad label; rm", "0811111", PASSWORD)
-
-    def test_resolve(self) -> None:
-        self.assertIsNone(accounts.resolve(None))  # no accounts: the original unnamed session
-        self.add_two()
-        self.assertEqual(accounts.resolve(None), "main")
-        self.assertEqual(accounts.resolve("alt"), "alt")
-        accounts.remove("main")
-        with self.assertRaises(NotSignedIn):
-            accounts.resolve(None)
-
-    def test_remove_forgets_login_and_session(self) -> None:
-        self.add_two()
-        self.assertTrue(accounts.remove("alt"))
-        self.assertIsNone(session.load_login("alt"))
-        self.assertIsNone(session.load("alt"))
-        self.assertNotIn("alt", session.load_index()["accounts"])
-        self.assertFalse(accounts.remove("alt"))
-
-    def test_cli_switch_and_list_json_have_no_password(self) -> None:
-        self.add_two()
-        code, out, _ = self.cli(["switch", "alt", "--json"])
+    def test_edit_creates_the_form_once_and_keeps_what_was_typed(self) -> None:
+        code, out, _ = self.cli("accounts", "edit", "--json")
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out)["user"]["user_no"], "0822222")
-        code, out, _ = self.cli(["accounts", "--json"])
-        data = json.loads(out)
-        self.assertEqual(data["active"], "alt")
-        self.assertEqual(
-            [(a["label"], a["active"], a["login_saved"]) for a in data["accounts"]],
-            [("alt", True, True), ("main", False, True)],
-        )
-        self.assertNotIn(PASSWORD, out)
+        self.assertTrue(json.loads(out)["created"])
+        path = self.home / "accounts.txt"
+        self.assertEqual(self.opened, [path])
+        self.assertTrue(path.read_bytes().startswith(b"\xef\xbb\xbf"))
+        if os.name == "posix":
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.write()
+        _, out, _ = self.cli("accounts", "edit", "--json")
+        self.assertFalse(json.loads(out)["created"])
+        self.assertEqual(path.read_text(encoding="utf-8"), FILE)
 
-    def test_cli_account_flag_runs_one_command_as_that_account(self) -> None:
-        self.add_two()
-        code, out, _ = self.cli(["--account", "alt", "doctor", "--json"])
-        self.assertEqual(code, 0)
-        data = json.loads(out)
-        self.assertEqual((data["account"], data["user"]["user_no"]), ("alt", "0822222"))
-        self.assertEqual(session.load_index()["active"], "main")  # unchanged
-
-    def test_cli_expired_session_hints_at_switch(self) -> None:
-        self.add_two()
-        self.site.valid.clear()
-        code, _, err = self.cli(["doctor"])
-        self.assertEqual(code, 2)
-        self.assertIn("tronclass switch main", err)
-        code, _, _ = self.cli(["switch", "main"])
-        self.assertEqual(code, 0)
-        code, out, _ = self.cli(["doctor"])
-        self.assertEqual(code, 0)
-        self.assertIn("account main", out)
-
-    def test_cli_logout_keeps_saved_login(self) -> None:
-        self.add_two()
-        code, out, _ = self.cli(["logout"])
-        self.assertEqual(code, 0)
-        self.assertIn("account main", out)
-        self.assertIsNone(session.load("main"))
-        self.assertIsNotNone(session.load_login("main"))
-
-    def test_add_needs_a_terminal(self) -> None:
-        with mock.patch("sys.stdin.isatty", return_value=False):
-            code, _, err = self.cli(["accounts", "add", "x"])
-        self.assertEqual(code, 1)
-        self.assertIn("interactive terminal", err)
+    def test_login_before_filling_in(self) -> None:
+        for _ in range(2):
+            code, out, _ = self.cli("login", "--json")
+            self.assertEqual(code, 2)
+            self.assertEqual(json.loads(out)["error"], "account_not_set_up")
+            self.cli("accounts", "edit")
+        self.write("[main]\n學號 = 0811111\n密碼 =\n")
+        _, out, _ = self.cli("login", "--json")
+        self.assertIn("no password", json.loads(out)["message"])
         self.assertEqual(self.site.logins, [])
+
+    def test_login_then_read(self) -> None:
+        self.write()
+        code, _, err = self.cli("doctor")
+        self.assertEqual(code, 2)
+        self.assertIn("tronclass login", err)
+        code, out, _ = self.cli("login", "--json")
+        self.assertEqual((code, json.loads(out)["user"]["user_no"]), (0, "0811111"))
+        self.assertEqual(self.site.logins, [("0811111", PASSWORD)])
+        self.assertEqual(self.cli("doctor")[0], 0)
+        self.assertNotIn(PASSWORD, (self.home / "sessions.json").read_text(encoding="utf-8"))
+
+    def test_session_survives_deleting_the_password(self) -> None:
+        self.write()
+        self.cli("login")
+        self.write("[main]\n學號 = 0811111\n密碼 =\n")
+        self.assertEqual(self.cli("doctor")[0], 0)
+
+    def test_session_is_not_used_for_another_student(self) -> None:
+        self.write()
+        self.cli("login")
+        self.write(FILE.replace("0811111", "0822222"))
+        self.assertEqual(self.cli("doctor")[0], 2)
+
+    def test_rejected_login_is_not_repeated_until_the_file_changes(self) -> None:
+        self.write()
+        self.site.reject = True
+        code, _, err = self.cli("login")
+        self.assertEqual(code, 1)
+        self.assertIn("accounts edit", err)
+        self.assertIn("already rejected", self.cli("login")[2])
+        self.assertIn("already rejected", self.cli("switch", "main")[2])
+        self.assertEqual(len(self.site.logins), 1)
+        self.write()
+        self.site.reject = False
+        self.assertEqual(self.cli("login")[0], 0)
+
+    def test_rejected_password_with_autocorrected_characters(self) -> None:
+        self.write("[main]\n學號 = 0811111\n密碼 = abc—def\n")
+        self.site.reject = True
+        _, _, err = self.cli("login")
+        self.assertIn("long dash", err)
+        self.assertNotIn("abc", err)
+
+    def test_switch(self) -> None:
+        self.write()
+        self.cli("login")
+        code, out, _ = self.cli("switch", "alt", "--json")
+        data = json.loads(out)
+        self.assertEqual((code, data["signed_in"], data["user"]["user_no"]), (0, True, "0822222"))
+        _, out, _ = self.cli("switch", "main", "--json")
+        self.assertFalse(json.loads(out)["signed_in"])
+        self.assertEqual(len(self.site.logins), 2)
+        self.assertEqual(self.cli("switch", "nobody")[0], 1)
+
+    def test_account_flag_does_not_change_the_active_account(self) -> None:
+        self.write()
+        self.cli("login")
+        _, _, err = self.cli("--account", "alt", "doctor")
+        self.assertIn("tronclass --account alt login", err)
+        self.assertEqual(self.cli("--account", "alt", "login")[0], 0)
+        _, out, _ = self.cli("--account", "alt", "doctor", "--json")
+        self.assertEqual(json.loads(out)["account"], "alt")
+        _, out, _ = self.cli("doctor", "--json")
+        self.assertEqual(json.loads(out)["account"], "main")
+
+    def test_list_and_logout(self) -> None:
+        self.write()
+        self.cli("login")
+        _, out, _ = self.cli("accounts", "--json")
+        data = json.loads(out)
+        self.assertEqual(data["active"], "main")
+        self.assertEqual(
+            [(a["label"], a["password_saved"], a["session_saved"]) for a in data["accounts"]],
+            [("main", True, True), ("alt", True, False)],
+        )
+        self.assertEqual(self.cli("logout")[0], 0)
+        self.assertEqual(self.cli("doctor")[0], 2)
+        self.assertIn("no stored session", self.cli("logout")[1])
+
+    def test_encodings_from_text_editors(self) -> None:
+        for encoding in ("utf-8", "utf-8-sig", "utf-16"):
+            with self.subTest(encoding):
+                self.write(FILE.replace("\n", "\r\n"), encoding)
+                self.assertEqual(accounts.load_accounts()["main"].password, PASSWORD)
+        for bad in (FILE.encode("big5"), b"{\\rtf1 " + PASSWORD.encode()):
+            self.write().write_bytes(bad)
+            with self.assertRaises(TronClassError) as ctx:
+                accounts.load_accounts()
+            self.assertNotIn(PASSWORD, str(ctx.exception))
+            self.assertIsNone(ctx.exception.__cause__)
+
+
+class OpenEditorTest(unittest.TestCase):
+    def test_uses_the_plain_system_editor(self) -> None:
+        path = Path("accounts.txt")
+        with (
+            mock.patch.object(accounts.sys, "platform", "darwin"),
+            mock.patch.object(accounts.subprocess, "run") as run,
+        ):
+            run.return_value.returncode = 0
+            self.assertTrue(accounts.open_editor(path))
+            self.assertEqual(run.call_args.args[0], ["open", "-a", "TextEdit", str(path)])
+        with (
+            mock.patch.object(accounts.sys, "platform", "win32"),
+            mock.patch.object(accounts.subprocess, "Popen") as popen,
+        ):
+            self.assertTrue(accounts.open_editor(path))
+            self.assertEqual(popen.call_args.args[0], ["notepad.exe", str(path)])
+            popen.side_effect = FileNotFoundError
+            self.assertFalse(accounts.open_editor(path))
 
 
 if __name__ == "__main__":
