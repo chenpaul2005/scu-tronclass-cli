@@ -156,9 +156,8 @@ user what is due, and give them two or three examples of what they can ask you.
 - Only `upload`, `submit` and `retract` with `--apply` change anything on TronClass.
   Without `--apply` they show a preview and send nothing.
 - These have automated tests but have not been tried on the live site with
-  `--apply`: `submit --file` in one step, submitting over a saved draft, submitting
-  group homework, and `retract`. After using any of them, ask the user to check the
-  website.
+  `--apply`: `submit --file` in one step, and submitting group homework. After using
+  either, ask the user to check the website.
 - To work on the code: Python 3.12+, standard library only at runtime. Run
   `python3 -m unittest discover -s tests`, `uvx ruff check .` and
   `uvx ruff format --check .`. Tests never contact TronClass.

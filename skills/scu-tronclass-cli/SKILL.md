@@ -112,8 +112,12 @@ and that a saved draft it replaces may be a teammate's.
 To replace a file, a new `submit` is usually enough when resubmission is open.
 Withdraw only when the user asks for it.
 
-Submitting group homework and withdrawing have not been tried on the live site yet.
-After either one, ask the user to check the result on the website.
+If the user only wants to undo a withdrawal, run `submit ID --upload UPLOAD_ID` with
+the file ids from the draft (preview and approval as usual). The hand-in time will be
+the new one. The CLI submits files only: a typed comment in the draft is not kept.
+
+Submitting group homework has not been tried on the live site yet. After doing so,
+ask the user to check the result on the website.
 
 ## Errors
 
