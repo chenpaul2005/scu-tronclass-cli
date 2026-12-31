@@ -223,8 +223,7 @@ user what is due, and give them two or three examples of what they can ask you.
 - These have automated tests but have not been tried on the live site with
   `--apply`: `submit --file` in one step, and submitting group homework. After using
   either, ask the user to check the website.
-- On Windows, installing, `accounts edit` and `login` have been tried on a real PC. The
-  other commands have not, so check their results there.
+- Developed on Mac; not fully tested on Windows.
 - To work on the code: Python 3.12+, standard library only at runtime. Run
   `python3 -m unittest discover -s tests`, `uvx ruff check .` and
   `uvx ruff format --check .`. Tests never contact TronClass.
