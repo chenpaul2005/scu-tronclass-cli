@@ -15,17 +15,21 @@
 > [!IMPORTANT]
 > 這是學生自製的非官方工具，與東吳大學及 TronClass 官方無關。網站改版時工具可能會突然失效，交作業等重要的事，請務必再到 TronClass 網站確認一次。
 
-## 用 AI 寫作業，差在哪裡？
+## 用 AI Agent 寫作業，差在哪裡？
 
 | 步驟 | 以前 | 現在 |
 |---|---|---|
-| 1. 拿到作業 | 自己開瀏覽器，從 TronClass 下載檔案，再放進課程資料夾 | AI 下載檔案，放進你指定的資料夾 |
-| 2. 了解要求 | 自己複製老師的作業說明，貼給 AI | AI 直接讀取作業說明 |
-| 3. 寫作業 | AI 寫作業 | AI 寫作業 |
-| 4. 檢查 | **你檢查 AI 的成果** | **你檢查 AI 的成果，確認後同意繳交** |
-| 5. 繳交 | 自己開瀏覽器，上傳檔案並繳交 | AI 幫你上傳並繳交 |
+| 1. 拿到作業 | 自己開瀏覽器，從 TronClass 下載檔案，再放進課程資料夾 | AI Agent 下載檔案，放進你指定的資料夾 |
+| 2. 了解要求 | 自己複製老師的作業說明，貼給 AI | AI Agent 直接讀取作業說明 |
+| 3. 完成作業 | AI 協助完成作業 | AI Agent 協助完成作業 |
+| 4. 檢查 | **你檢查 AI 的成果** | **你檢查 AI Agent 的成果，確認後同意繳交** |
+| 5. 繳交 | 自己開瀏覽器，上傳檔案並繳交 | AI Agent 幫你上傳並繳交 |
 
-搬檔案、複製貼上這些雜事交給 AI，你只要專心檢查內容。每門課對使用 AI 的規定不同，請先確認老師是否允許；交出去的作業，仍然由你自己負責。
+搬檔案、複製貼上這些雜事交給 AI Agent，你只要專心檢查內容。
+
+**一般的 AI 聊天機器人做不到這些事**，你需要能在電腦上執行指令的 AI Agent，例如 Claude Code、ChatGPT Codex 或 Google Antigravity。
+
+每門課對使用 AI 的規定不同，請先確認老師是否允許；交出去的作業，仍然由你自己負責。
 
 ## 可以做什麼
 
@@ -48,7 +52,7 @@
 
 ## 如何使用
 
-你需要一台 Mac、東吳大學的 TronClass 帳號，以及一個**能在你的電腦上執行指令的 AI Agent**，例如 Claude Code 或 Codex。只能在網頁上聊天的 AI 沒辦法安裝。
+你需要一台 Mac、東吳大學的 TronClass 帳號，以及一個**能在你的電腦上執行指令的 AI Agent**，例如 Claude Code、ChatGPT Codex 或 Google Antigravity。只能在網頁上聊天的 AI 沒辦法安裝。
 
 **把下面這段話貼給你的 AI Agent，剩下的交給它：**
 
@@ -119,7 +123,8 @@ the old `PATH`; both are normally in `~/.local/bin`.
 [`skills/scu-tronclass-cli/SKILL.md`](skills/scu-tronclass-cli/SKILL.md) tells you
 which command answers which question, how to read the output, and the rules for
 submitting homework. Save it in the folder you load personal skills from:
-`~/.claude/skills` for Claude Code, `~/.agents/skills` for Codex.
+`~/.claude/skills` for Claude Code, `~/.agents/skills` for Codex and Google
+Antigravity.
 
 ```sh
 SKILLS_DIR=~/.claude/skills    # change this for other agents
