@@ -20,7 +20,7 @@ RESOURCES = f"{BASE_URL}/api/user/resources"
 
 
 def raw(name: str) -> Any:
-    return json.loads((FIXTURES / "api" / name).read_text())
+    return json.loads((FIXTURES / "api" / name).read_text(encoding="utf-8"))
 
 
 def activity(**changes: Any) -> dict[str, Any]:

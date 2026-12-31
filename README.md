@@ -1,5 +1,7 @@
 # scu-tronclass-cli
 
+[![Tests](https://github.com/chenpaul2005/scu-tronclass-cli/actions/workflows/tests.yml/badge.svg)](https://github.com/chenpaul2005/scu-tronclass-cli/actions/workflows/tests.yml)
+
 讓你的 AI Agent 直接幫你看東吳大學 [TronClass](https://tronclass.scu.edu.tw)：查作業、看公告、下載教材、交作業，不用再開瀏覽器一頁一頁點。
 
 裝好之後，用平常說話的方式問就可以了：

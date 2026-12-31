@@ -21,12 +21,14 @@ PROFILE = {"id": 1, "name": "測試學生", "nickname": "", "user_no": "00000000
 
 
 def login_page() -> Response:
-    return resp(200, CAS_URL, (FIXTURES / "cas_login.html").read_text())
+    return resp(200, CAS_URL, (FIXTURES / "cas_login.html").read_text(encoding="utf-8"))
 
 
 class ParseLoginPageTest(unittest.TestCase):
     def test_reads_form_action_and_hidden_fields(self) -> None:
-        form, message = parse_login_page((FIXTURES / "cas_login.html").read_text(), CAS_URL)
+        form, message = parse_login_page(
+            (FIXTURES / "cas_login.html").read_text(encoding="utf-8"), CAS_URL
+        )
         assert form is not None
         self.assertTrue(form.action.startswith(f"{BASE_URL}/cas/login;jsessionid="))
         self.assertEqual(
@@ -41,12 +43,14 @@ class ParseLoginPageTest(unittest.TestCase):
         self.assertEqual(message, "")
 
     def test_commented_out_captcha_is_ignored(self) -> None:
-        form, _ = parse_login_page((FIXTURES / "cas_login.html").read_text(), CAS_URL)
+        form, _ = parse_login_page(
+            (FIXTURES / "cas_login.html").read_text(encoding="utf-8"), CAS_URL
+        )
         assert form is not None
         self.assertNotIn("captcha", form.fields)
 
     def test_reads_error_message(self) -> None:
-        html = (FIXTURES / "cas_login_rejected.html").read_text()
+        html = (FIXTURES / "cas_login_rejected.html").read_text(encoding="utf-8")
         form, message = parse_login_page(html, CAS_URL)
         self.assertIsNotNone(form)
         self.assertEqual(message, "帳號或密碼錯誤")
@@ -92,7 +96,9 @@ class LoginTest(unittest.TestCase):
         )
 
     def test_rejected_password(self) -> None:
-        rejected = resp(200, CAS_URL, (FIXTURES / "cas_login_rejected.html").read_text())
+        rejected = resp(
+            200, CAS_URL, (FIXTURES / "cas_login_rejected.html").read_text(encoding="utf-8")
+        )
         http = FakeHttp(
             [
                 ("GET", f"{BASE_URL}/login", login_page()),

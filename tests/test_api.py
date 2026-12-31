@@ -9,7 +9,7 @@ from scu_tronclass_cli.client import BASE_URL, NotSignedIn, TronClassError
 
 
 def raw(name: str):  # noqa: ANN201
-    return json.loads((FIXTURES / "api" / name).read_text())
+    return json.loads((FIXTURES / "api" / name).read_text(encoding="utf-8"))
 
 
 def courses() -> list[dict]:

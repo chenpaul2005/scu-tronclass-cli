@@ -101,7 +101,7 @@ class DownloadTest(unittest.TestCase):
         with self.assertRaises(TronClassError) as ctx:
             self.run_download()
         self.assertIn("--force", str(ctx.exception))
-        self.assertEqual((self.folder / "Starter.ipynb").read_text(), "mine")
+        self.assertEqual((self.folder / "Starter.ipynb").read_text(encoding="utf-8"), "mine")
         self.assertEqual(self.leftovers(), [])
 
     def test_force_replaces(self) -> None:
