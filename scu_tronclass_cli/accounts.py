@@ -46,10 +46,10 @@ TEMPLATE = """\
 學號 =
 密碼 =
 
-# 如果有第二個帳號，把下面三行最前面的 # 刪掉，再填上資料：
-# [alt]
-# 學號 =
-# 密碼 =
+# 第二個帳號（沒有的話，留空就好）
+[alt]
+學號 =
+密碼 =
 """
 
 
@@ -75,6 +75,7 @@ def parse(text: str) -> dict[str, Account]:
     """`[label]` sections with `學號 = …` and `密碼 = …`. Values are taken as typed."""
     found: dict[str, Account] = {}
     current: Account | None = None
+    seen: set[tuple[str, bool]] = set()
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -102,6 +103,15 @@ def parse(text: str) -> dict[str, Account]:
             raise TronClassError(
                 f"line {number} of {ACCOUNTS_FILE} comes before any account name such as [main]"
             )
+        # Never let a second account's lines silently replace the first one's.
+        entry = (current.label, key in USERNAME_KEYS)
+        if entry in seen:
+            what = "student number" if entry[1] else "password"
+            raise TronClassError(
+                f"line {number} of {ACCOUNTS_FILE} is a second {what} under [{current.label}]; "
+                "each account needs its own name line above it, such as [alt], without a # in front"
+            )
+        seen.add(entry)
         value = parts[1].strip()
         if key in USERNAME_KEYS:
             current.username = unicodedata.normalize("NFKC", value)  # full-width digits

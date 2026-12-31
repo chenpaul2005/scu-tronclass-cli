@@ -64,8 +64,8 @@ class ParseTest(unittest.TestCase):
 
     def test_template_is_an_empty_form(self) -> None:
         found = accounts.parse(accounts.TEMPLATE)
-        self.assertEqual(list(found), ["main"])
-        self.assertEqual((found["main"].username, found["main"].password), ("", ""))
+        self.assertEqual(list(found), ["main", "alt"])
+        self.assertEqual({(a.username, a.password) for a in found.values()}, {("", "")})
 
     def test_errors_give_the_line_number_not_the_line(self) -> None:
         cases = {
@@ -73,6 +73,9 @@ class ParseTest(unittest.TestCase):
             "line 2": f"[main]\n{PASSWORD}",
             "line 3": f"[main]\n學號 = 1\n密碼{PASSWORD} = x",
             "used twice": "[main]\n[main]",
+            "line 5 of accounts.txt is a second student number": (
+                f"[main]\n學號 = 1\n密碼 = {PASSWORD}\n# [alt]\n學號 = 2\n密碼 = {PASSWORD}"
+            ),
             "account name": f"[bad {PASSWORD}]",
         }
         for expected, text in cases.items():
