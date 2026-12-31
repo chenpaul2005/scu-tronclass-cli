@@ -44,7 +44,7 @@
 
 ## 不能做什麼
 
-- **不支援 Windows 和 Linux**，目前只能在 Mac 上使用
+- 只支援 Mac 和 Windows 電腦，不支援 Linux、手機和平板
 - 不能作答測驗或考試、不能點名簽到、不能在討論區發文
 - 不能補交已截止的作業，請到 TronClass 網站操作
 - 不會自動監控或推播通知，你問的時候才會去查
@@ -52,7 +52,7 @@
 
 ## 如何使用
 
-你需要一台 Mac、東吳大學的 TronClass 帳號，以及一個**能在你的電腦上執行指令的 AI Agent**，例如 Claude Code、ChatGPT Codex 或 Google Antigravity。只能在網頁上聊天的 AI 沒辦法安裝。
+你需要一台 Mac 或 Windows 電腦、東吳大學的 TronClass 帳號，以及一個**能在你的電腦上執行指令的 AI Agent**，例如 Claude Code、ChatGPT Codex 或 Google Antigravity。只能在網頁上聊天的 AI 沒辦法安裝。
 
 **把下面這段話貼給你的 AI Agent，剩下的交給它：**
 
@@ -102,19 +102,29 @@ unless they use another language, and assume they have never used a terminal.
 command reads that file. Never open, print, search, copy or edit anything in
 `~/TronClass-Login`, with any tool or script, even to check or fix it.
 
-### 1. Check the Mac
+### 1. Check the computer
 
-- `uname -s` must print `Darwin`. On anything else, stop and tell the user that
-  only macOS is supported.
-- `xcode-select -p` must succeed, because installing needs `git`. If it fails, run
-  `xcode-select --install`, ask the user to finish the dialog, and wait for it.
+macOS and Windows are supported. On anything else, stop and tell the user so.
+Installing needs `git`; check with `git --version`. If it is missing, get the user's
+OK and install it:
+
+- **macOS:** run `xcode-select --install`, ask the user to finish the dialog, and wait
+  for it. (Check with `xcode-select -p`; it must succeed.)
+- **Windows:** run `winget install --id Git.Git -e --source winget`, or have the user
+  install it from <https://git-scm.com/install/windows>.
 
 ### 2. Install the command
 
 It needs [uv](https://docs.astral.sh/uv/getting-started/installation/), which also
 provides Python 3.12+ if it is missing. If `uv` is not installed, tell the user
-what it is and get their OK, then run `brew install uv` or, without Homebrew,
-`curl -LsSf https://astral.sh/uv/install.sh | sh`.
+what it is, get their OK, and install it:
+
+- **macOS:** `brew install uv` or, without Homebrew,
+  `curl -LsSf https://astral.sh/uv/install.sh | sh`
+- **Windows:** `winget install --id=astral-sh.uv -e` or
+  `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
+
+Then, on both:
 
 ```sh
 uv tool install git+https://github.com/chenpaul2005/scu-tronclass-cli
@@ -122,8 +132,9 @@ uv tool update-shell
 tronclass --version
 ```
 
-If `uv` or `tronclass` is not found right after installing, your shell still has
-the old `PATH`; both are normally in `~/.local/bin`.
+If `git`, `uv` or `tronclass` is not found right after installing, your shell still has
+the old `PATH`: open a new one. `tronclass` is normally in `~/.local/bin`, which on
+Windows is `%USERPROFILE%\.local\bin`.
 
 ### 3. Install the skill
 
@@ -133,11 +144,22 @@ submitting homework. Save it in the folder you load personal skills from:
 `~/.claude/skills` for Claude Code, `~/.agents/skills` for Codex and Google
 Antigravity.
 
+macOS, or Git Bash on Windows:
+
 ```sh
 SKILLS_DIR=~/.claude/skills    # change this for other agents
 mkdir -p "$SKILLS_DIR/scu-tronclass-cli"
 curl -fsSL https://raw.githubusercontent.com/chenpaul2005/scu-tronclass-cli/main/skills/scu-tronclass-cli/SKILL.md \
   -o "$SKILLS_DIR/scu-tronclass-cli/SKILL.md"
+```
+
+PowerShell on Windows:
+
+```powershell
+$SkillsDir = "$HOME\.claude\skills"    # change this for other agents
+New-Item -ItemType Directory -Force "$SkillsDir\scu-tronclass-cli" | Out-Null
+Invoke-WebRequest -UseBasicParsing -OutFile "$SkillsDir\scu-tronclass-cli\SKILL.md" `
+  https://raw.githubusercontent.com/chenpaul2005/scu-tronclass-cli/main/skills/scu-tronclass-cli/SKILL.md
 ```
 
 If you do not support skills, add its contents to your persistent instructions.
@@ -162,9 +184,10 @@ has to run outside the sandbox.
 
 ### 5. Sign in
 
-1. Run `tronclass accounts edit`. It creates the file and opens it in TextEdit.
-2. Ask the user to fill in 「學號」 and 「密碼」 in that window, save (Command + S),
-   close it, and tell you when they are done. Remind them not to send you the
+1. Run `tronclass accounts edit`. It creates the file and opens it in TextEdit
+   (macOS) or Notepad (Windows).
+2. Ask the user to fill in 「學號」 and 「密碼」 in that window, save (Command + S or
+   Ctrl + S), close it, and tell you when they are done. Remind them not to send you the
    password.
 3. Run `tronclass login --json`.
 
@@ -192,6 +215,7 @@ user what is due, and give them two or three examples of what they can ask you.
 
 ### Good to know
 
+- In this guide `~` is the user's home folder; on Windows that is `%USERPROFILE%`.
 - Only `upload`, `submit` and `retract` with `--apply` change anything on TronClass.
   Without `--apply` they show a preview and send nothing.
 - These have automated tests but have not been tried on the live site with

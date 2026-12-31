@@ -2,7 +2,7 @@
 name: scu-tronclass-cli
 description: Use the `tronclass` command to answer questions about the user's TronClass courses at Soochow University (東吳大學, SCU) and to hand in or withdraw homework. Use when the user asks what is due, about homework or assignments (作業), deadlines, course announcements (公告), what a professor posted, scores, course files or attachments, their Resources (個人資源), or submitting or withdrawing (撤回) homework on TronClass. Not for other schools' TronClass sites.
 license: MIT
-compatibility: macOS only. Needs the `tronclass` command, network access and a Soochow University TronClass account.
+compatibility: macOS or Windows. Needs the `tronclass` command, network access and a Soochow University TronClass account.
 ---
 
 # scu-tronclass-cli
