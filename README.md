@@ -22,14 +22,15 @@
 - 查看作業說明、老師的附件、繳交紀錄、成績與評語
 - 下載老師提供的檔案
 - 上傳檔案到「個人資源」
-- 繳交作業：會先讓你確認作業和檔案，你同意後才會送出
+- 繳交個人或小組作業：會先讓你確認作業和檔案，你同意後才會送出
+- 撤回已繳交的作業：需老師開放撤回，且作業尚未截止、尚未評分
 - 儲存多個帳號並快速切換
 
 ## 不能做什麼
 
 - **不支援 Windows 和 Linux**，目前只能在 Mac 上使用
 - 不能作答測驗或考試、不能點名簽到、不能在討論區發文
-- 不能繳交小組作業或已截止的作業，也不能撤回已繳交的作業
+- 不能補交已截止的作業，請到 TronClass 網站操作
 - 不會自動監控或推播通知，你問的時候才會去查
 - 不支援其他學校的 TronClass
 
@@ -152,11 +153,12 @@ user what is due, and give them two or three examples of what they can ask you.
 
 ### Good to know
 
-- Only `upload --apply` and `submit --apply` change anything on TronClass. Without
-  `--apply` they show a preview and send nothing.
-- Two paths have automated tests but have not been tried on the live site:
-  `submit --file … --apply` in one step, and submitting over a saved draft. After
-  using either, ask the user to check the website.
+- Only `upload`, `submit` and `retract` with `--apply` change anything on TronClass.
+  Without `--apply` they show a preview and send nothing.
+- These have automated tests but have not been tried on the live site with
+  `--apply`: `submit --file` in one step, submitting over a saved draft, submitting
+  group homework, and `retract`. After using any of them, ask the user to check the
+  website.
 - To work on the code: Python 3.12+, standard library only at runtime. Run
   `python3 -m unittest discover -s tests`, `uvx ruff check .` and
   `uvx ruff format --check .`. Tests never contact TronClass.

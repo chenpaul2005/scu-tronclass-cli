@@ -3,6 +3,7 @@
 `POST /api/course/activities/<id>/submissions` (or `PUT` over an existing draft),
 exactly as the homework page builds it.
 The command never retries a submit: a second call would be a second submission.
+Group homework uses the same request; the server files it under the user's group.
 
 With local files (`--file`), every check runs before anything is sent; on `--apply`
 the files are uploaded to Resources one by one, then the homework is submitted
@@ -83,8 +84,8 @@ def plan_submit(
     end = fmt.parse_time(hw["end_time"])
     if end is not None and end <= fmt.now():
         raise TronClassError(f"{title} was due {fmt.when(hw['end_time'])}")
-    if hw["submit_by_group"]:
-        raise TronClassError(f"{title} is a group homework; the CLI does not submit those")
+    if hw["submit_by_group"] and hw["group"] is None:
+        raise TronClassError(f"{title} is a group homework and you are not in a group yet")
     if hw["mode"] not in SUPPORTED_MODES:
         raise TronClassError(f"{title} uses mode {hw['mode']!r}; the CLI only submits 'normal'")
     if hw["homework_type"] != "file_upload":
@@ -200,7 +201,13 @@ def _submit(http: Http, plan: SubmitPlan, new_ids: list[int]) -> dict[str, Any]:
     submission_id = sub.get("id")
 
     # Re-read what the teacher will see.
-    after = api.fetch_homework(http, activity_id)
+    try:
+        after = api.fetch_homework(http, activity_id)
+    except TronClassError as exc:
+        raise TronClassError(
+            f"TronClass accepted the submission, but checking it failed: {exc}. Do not submit "
+            f"again; check with `tronclass homework {activity_id}`"
+        ) from None
     wanted = sorted([f["id"] for f in plan.files] + new_ids)
     match = next(
         (

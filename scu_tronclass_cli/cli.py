@@ -15,6 +15,7 @@ from scu_tronclass_cli.client import BASE_URL, Http, NotSignedIn, TronClassError
 from scu_tronclass_cli.client import login as cas_login
 from scu_tronclass_cli.client import profile as fetch_profile
 from scu_tronclass_cli.download import download
+from scu_tronclass_cli.retract import apply_retract, plan_retract
 from scu_tronclass_cli.submit import apply_submit, plan_submit, submit_body
 from scu_tronclass_cli.upload import apply_upload, list_resources, plan_upload
 
@@ -255,6 +256,13 @@ def cmd_announcements(args: argparse.Namespace) -> int:
     return 0
 
 
+def _group_text(hw: dict[str, Any]) -> str:
+    if hw["group"] is None:
+        return "group homework, but you are not in a group yet"
+    name = hw["group"]["name"]
+    return f"{name + '; ' if name else ''}one submission counts for the whole group"
+
+
 def cmd_homework(args: argparse.Namespace) -> int:
     hw = api.fetch_homework(_http(args), args.id)
     if args.json:
@@ -285,6 +293,8 @@ def cmd_homework(args: argparse.Namespace) -> int:
         f"  {fmt.left(hw['end_time'], ref=ref)}  ({state})"
     )
     print(f"Rules:    {'; '.join(rules)}")
+    if hw["submit_by_group"]:
+        print(f"Group:    {_group_text(hw)}")
     print(f"Status:   {status}")
     if hw["description"]:
         print("\nDescription:")
@@ -295,7 +305,8 @@ def cmd_homework(args: argparse.Namespace) -> int:
         for f in hw["attachments"]:
             print(f"  - {f['name']} ({fmt.size(f['size'])})  [{f['id']}]")
     if hw["submissions"]:
-        print("\nYour submissions, newest first:")
+        whose = "Your group's" if hw["group"] else "Your"
+        print(f"\n{whose} submissions, newest first:")
         for s in hw["submissions"]:
             files = (
                 ", ".join(f"{f['name']} ({fmt.size(f['size'])}) [{f['id']}]" for f in s["files"])
@@ -407,6 +418,7 @@ def cmd_submit(args: argparse.Namespace) -> int:
         "submitted_before": plan.submitted_before,
         "submit_limit": hw["submit_limit"],
         "over_draft": plan.draft_id,
+        "group": hw["group"],
         "allow_retract": hw["allow_retract"],
         "request": {
             "method": plan.method,
@@ -426,6 +438,8 @@ def cmd_submit(args: argparse.Namespace) -> int:
         print(
             f"  Due:      {fmt.when(hw['end_time'], ref=ref)}  {fmt.left(hw['end_time'], ref=ref)}"
         )
+        if hw["group"]:
+            print(f"  Group:    {_group_text(hw)}")
         for f in plan.files:
             print(f"  File:     {f['name']} ({fmt.size(f['size'])})  [{f['id']}]")
         for up in plan.new_files:
@@ -435,7 +449,8 @@ def cmd_submit(args: argparse.Namespace) -> int:
                 print(f"            (Resources already has a file with this name: {ids})")
         print(f"  This is:  submission {plan.submitted_before + 1} ({limit})")
         if plan.draft_id is not None:
-            print(f"  Draft:    turns your saved draft {plan.draft_id} into this submission")
+            whose = "your group's" if hw["group"] else "your"
+            print(f"  Draft:    turns {whose} saved draft {plan.draft_id} into this submission")
         print(
             "  Retract:  "
             + (
@@ -471,6 +486,71 @@ def cmd_submit(args: argparse.Namespace) -> int:
         file=sys.stderr,
     )
     return EXIT_ERROR
+
+
+def cmd_retract(args: argparse.Namespace) -> int:
+    if args.apply and args.submission is None:
+        raise TronClassError(
+            "--apply needs --submission ID; run the preview first, it shows the exact command"
+        )
+    http = _http(args)
+    plan = plan_retract(http, args.id, args.submission)
+    hw, sub = plan.homework, plan.submission
+    if not args.apply:
+        if args.json:
+            preview = {
+                "action": "withdraw submission",
+                "activity_id": hw["id"],
+                "title": hw["title"],
+                "course_id": hw["course_id"],
+                "course_name": hw["course_name"],
+                "end_time": hw["end_time"],
+                "group": hw["group"],
+                "submission_id": sub["id"],
+                "submitted_at": sub["submitted_at"],
+                "files": sub["files"],
+                "replaces_drafts": hw["draft_ids"],
+                "still_submitted_after": plan.others,
+            }
+            _print_json({"ok": True, "applied": False, "preview": preview})
+            return 0
+        ref = fmt.now()
+        print("Would withdraw (撤回) this submission:")
+        print(f"  Homework:   {hw['title']}  [{hw['id']}]")
+        print(f"  Course:     {hw['course_name'] or '?'} ({hw['course_id']})")
+        due, left = fmt.when(hw["end_time"], ref=ref), fmt.left(hw["end_time"], ref=ref)
+        print(f"  Due:        {due}  {left}")
+        if hw["group"]:
+            print("  Group:      this withdraws it for your whole group")
+        print(f"  Submission: {sub['id']}, handed in {fmt.when(sub['submitted_at'], ref=ref)}")
+        for f in sub["files"]:
+            print(f"  File:       {f['name']} ({fmt.size(f['size'])})  [{f['id']}]")
+        if hw["draft_ids"]:
+            print("  Draft:      the saved draft will be replaced and lost")
+        print("It becomes a draft that the teacher cannot see.")
+        if plan.others:
+            print(f"Other submissions that stay handed in: {plan.others}.")
+        else:
+            print("Nothing will be handed in for this homework until you submit again.")
+        print("Nothing was sent. To withdraw it, run:")
+        account = f"--account {args.account} " if args.account else ""
+        print(f"  tronclass {account}retract {hw['id']} --submission {sub['id']} --apply")
+        return 0
+    result = apply_retract(http, plan)
+    if args.json:
+        _print_json({"ok": True, "applied": True, "retraction": result})
+        return 0 if result["confirmed"] else EXIT_ERROR
+    if not result["confirmed"]:
+        print(
+            f"TronClass accepted the request, but submission {sub['id']} is still listed as "
+            f"handed in. Check with `tronclass homework {hw['id']}`.",
+            file=sys.stderr,
+        )
+        return EXIT_ERROR
+    print(f"Withdrew submission {sub['id']} of {hw['title']}. Checked: it is no longer handed in.")
+    if not result["still_submitted"]:
+        print(f"Nothing is handed in now. Due {fmt.when(hw['end_time'])}.")
+    return 0
 
 
 def cmd_logout(args: argparse.Namespace) -> int:
@@ -584,6 +664,18 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--apply", action="store_true", help="really submit (default: preview only)")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.set_defaults(func=cmd_submit)
+
+    p = sub.add_parser("retract", help="withdraw a submission (preview; --apply to send)")
+    p.add_argument("id", type=int, help="the homework's activity id")
+    p.add_argument(
+        "--submission",
+        type=int,
+        metavar="ID",
+        help="which submission (default for the preview: the latest); required with --apply",
+    )
+    p.add_argument("--apply", action="store_true", help="really withdraw (default: preview only)")
+    p.add_argument("--json", action="store_true", help="machine-readable output")
+    p.set_defaults(func=cmd_retract)
 
     p = sub.add_parser("logout", help="forget the stored session (local only)")
     p.set_defaults(func=cmd_logout)

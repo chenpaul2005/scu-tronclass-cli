@@ -163,11 +163,25 @@ def norm_submission(s: dict[str, Any]) -> dict[str, Any]:
         "is_draft": s.get("is_draft"),
         "is_latest": s.get("is_latest_version"),
         "can_retract": s.get("can_retract"),
+        "is_redo": bool(s.get("is_redo")),  # sent back by the teacher
+        "submit_by_instructor": bool(s.get("submit_by_instructor")),
         "files": _files(s.get("uploads")),
         "comment": s.get("comment") or None,
         "score": s.get("score"),
         "final_score": s.get("final_score"),
         "instructor_comment": html_to_text(s.get("instructor_comment")) or None,
+    }
+
+
+def _group(a: dict[str, Any], submissions: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """The user's group in a group homework. Its name is known only once it has submitted."""
+    if not a.get("submit_by_group") or not a.get("group_id"):
+        return None
+    names = [g.get("name") for s in submissions if isinstance(g := s.get("group"), dict)]
+    return {
+        "id": a["group_id"],
+        "name": names[0] if names else None,
+        "group_set": a.get("group_set_name"),
     }
 
 
@@ -192,6 +206,7 @@ def norm_homework(
         "mode": data.get("mode") or "normal",
         "in_progress": a.get("is_in_progress"),
         "submit_by_group": a.get("submit_by_group"),
+        "group": _group(a, submissions),
         # Draft ids in the server's order; the site submits over the first one.
         "draft_ids": [s.get("id") for s in submissions if s.get("is_draft")],
         "description": html_to_text(data.get("description")),
@@ -278,7 +293,12 @@ def fetch_homework(http: Http, activity_id: int) -> dict[str, Any]:
     )
     if activity.get("type") != "homework":
         raise TronClassError(f"activity {activity_id} is a {activity.get('type')!r}, not homework")
-    subs = get_json(http, f"/api/activities/{activity_id}/students/{int(me['id'])}/submission_list")
+    # A group shares its submissions; the per-student list can miss them, so ask for the group's.
+    if activity.get("submit_by_group") and activity.get("group_id"):
+        owner = f"groups/{int(activity['group_id'])}"
+    else:
+        owner = f"students/{int(me['id'])}"
+    subs = get_json(http, f"/api/activities/{activity_id}/{owner}/submission_list")
     names = {c["id"]: c["name"] for c in courses}
     return norm_homework(
         activity, course_name=names.get(activity.get("course_id")), submissions=subs.get("list", [])

@@ -82,6 +82,18 @@ class PlanTest(SubmitTestCase):
         )
         self.assertEqual((plan.method, plan.draft_id), ("PUT", 8001))
 
+    def test_group_homework_uses_the_group_list(self) -> None:
+        a = activity(submit_by_group=True, group_id=77, group_set_name="分組")
+        sub = {**submission(8100, [1]), "group": {"id": 77, "name": "第一組"}}
+        routes = [
+            ("GET", f"{BASE_URL}/api/activities/2001/groups/77/", ok_json({"list": [sub]})),
+            *homework_routes(a)[1:],
+        ]
+        plan = plan_submit(FakeHttp([*routes, resources_route(900)]), 2001, [900])
+        self.assertEqual(plan.homework["group"], {"id": 77, "name": "第一組", "group_set": "分組"})
+        self.assertEqual((plan.method, plan.submitted_before), ("POST", 1))
+        self.assertTrue(plan.homework["submitted"])
+
     def test_searches_further_pages(self) -> None:
         http = FakeHttp([*homework_routes(), resources_route(1, pages=2), resources_route(900)])
         plan = plan_submit(http, 2001, [900])
@@ -92,7 +104,7 @@ class PlanTest(SubmitTestCase):
             "closed": (activity(is_closed=True), [], [900]),
             "due": (activity(end_time="2026-11-30T15:59:00Z"), [], [900]),
             "not started": (activity(is_in_progress=False), [], [900]),
-            "group": (activity(submit_by_group=True), [], [900]),
+            "no group": (activity(submit_by_group=True, group_id=None), [], [900]),
             "mode": (activity(data={"mode": "multiple"}), [], [900]),
             "type": (activity(data={"homework_type": "online_text"}), [], [900]),
             "limit": (activity(data={"submit_times": 1}), [submission(1, [5])], [900]),
@@ -168,6 +180,20 @@ class ApplyTest(SubmitTestCase):
             [("POST", SUBMIT, ok_json({"submission": {"id": 7100}})), *homework_routes()]
         )
         self.assertFalse(apply_submit(http, self.plan())["confirmed"])
+
+    def test_failed_check_says_it_was_accepted(self) -> None:
+        http, ready = (
+            FakeHttp([("POST", SUBMIT, ok_json({"submission": {"id": 7100}}))]),
+            self.plan(),
+        )
+        with (
+            mock.patch(
+                "scu_tronclass_cli.submit.api.fetch_homework", side_effect=TronClassError("down")
+            ),
+            self.assertRaises(TronClassError) as ctx,
+        ):
+            apply_submit(http, ready)
+        self.assertIn("accepted the submission", str(ctx.exception))
 
     def test_refused_is_not_retried(self) -> None:
         body = json.dumps({"message": "已截止"}, ensure_ascii=False)
